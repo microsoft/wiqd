@@ -19,8 +19,8 @@ prove end-to-end runtime readiness.
 wiqd marketplace setup [--host <host-id>] [options]
 ```
 
-The command supports Copilot CLI (`copilot`) and Claude Code (`claude`). It does not install
-either host, compose plugin content from local WIQD extensions, migrate an older local deployment,
+The command supports Copilot CLI (`copilot`), Claude Code (`claude`), and Codex CLI (`codex`). It does not install
+any host, compose plugin content from local WIQD extensions, migrate an older local deployment,
 or run automatically during WIQD installation or update.
 
 The existing core extension contributes the command; it requires WIQD 0.23.0 or later and an
@@ -34,7 +34,7 @@ existing exemptions and never record consent.
 
 | Option                       | Default          | Description                                                                 |
 | ---------------------------- | ---------------- | --------------------------------------------------------------------------- |
-| `--host <copilot\|claude>`   | —                | Override the default all-host selection and set up exactly one host         |
+| `--host <copilot\|claude\|codex>`   | —                | Override the default all-host selection and set up exactly one host         |
 | `--marketplace <owner/repo>` | `microsoft/wiqd` | Marketplace identity; no other value is accepted                            |
 | `--dry-run`                  | off              | Inspect native marketplace and plugin state without running add or install  |
 | `--json`                     | off              | Emit one machine-readable envelope with the complete per-host report        |
@@ -69,6 +69,24 @@ The public artifact, notice, and results are the same for all callers, including
 additional WIQD extensions. Those extensions do not change the installation target or make
 this command complete their environment setup.
 
+While checking or setting up hosts, WIQD shows a `Checking public WIQD plugin setup...`
+animation on stderr, including when every detected host is already installed or you use
+`--dry-run`. It stops before the final result and indicates activity, not installation success.
+As each host is found, WIQD prints its name above the animation:
+
+```text
+[PROGRESS] [microsoft.wiqd.core] WIQD install in progress: Copilot CLI
+[PROGRESS] [microsoft.wiqd.core] WIQD install in progress: Claude Code
+[PROGRESS] [microsoft.wiqd.core] WIQD install in progress: Codex CLI
+```
+
+Only detected hosts are listed. These activity lines include hosts whose existing installation
+is still being checked; the final table says whether any changes were needed. `--dry-run`
+labels each line `WIQD install preview in progress` instead.
+
+Redirected stderr receives static progress lines without animation. `--json` suppresses all
+progress while keeping the scope notice on stderr and one result envelope on stdout.
+
 ## Examples
 
 ```bash
@@ -78,7 +96,10 @@ wiqd marketplace setup
 # Target Claude Code only
 wiqd marketplace setup --host claude
 
-# Preview native operations without changing either host
+# Target Codex CLI only
+wiqd marketplace setup --host codex
+
+# Preview native operations without changing any host
 wiqd marketplace setup --dry-run --json
 ```
 
@@ -136,7 +157,7 @@ registration. That alternative reports `installed-verified-alternative`, `skippe
 installing that alternative or adding another marketplace.
 
 Missing/conflicting alternative registration, unknown provenance/enablement, non-installed
-evidence, or the same alternative on Claude fails closed. Verified disabled deployments fail
+evidence, or the same alternative on Claude or Codex fails closed. Verified disabled deployments fail
 without re-enabling them. Multiple WIQD candidates also fail unverified, even if one is the
 canonical target. A conflicting `wiqd` registration takes `SOURCE_CONFLICT` precedence.
 A marketplace merely listing WIQD is not an installed deployment; an affirmative empty
@@ -163,10 +184,47 @@ Even with `--verbose`,
 WIQD reports only bounded native-operation metadata; arbitrary native stdout/stderr is
 withheld rather than filtered because it can contain private deployment details.
 
-Every native command receives the resolved `COPILOT_HOME` or `CLAUDE_CONFIG_DIR` scope. When that
-profile directory already exists, WIQD also uses it as the native working directory. On a
-first-run host, WIQD uses the existing current directory instead and does not create the profile
-during preflight; the host CLI still receives the intended profile environment.
+Every native command receives the resolved `COPILOT_HOME`, `CLAUDE_CONFIG_DIR`, or `CODEX_HOME` scope.
+Existing profiles also serve as the native working directory. For first-run Copilot or Claude,
+WIQD uses the existing current directory without creating the profile during preflight.
+Codex requires an existing profile, as described below.
+
+### Codex prerequisites and native operations
+
+Install Codex CLI yourself before setup. Codex's effective `CODEX_HOME` (default `~/.codex`)
+must already be a directory: start Codex once, or point `CODEX_HOME` at an existing profile.
+WIQD resolves that directory once and uses it for every Codex command and cache inspection.
+A missing or invalid profile is a detection failure; WIQD does not create or switch profiles.
+Set `CODEX_PATH` to select one executable when Codex is not on PATH or when selecting a
+particular installation. An invalid nonempty override fails instead of falling back.
+
+For a fresh safe profile, the native mutations are:
+
+```bash
+codex plugin marketplace add microsoft/wiqd --json
+codex plugin add wiqd@wiqd --json
+```
+
+Codex uses **`plugin add`**, not `plugin install`. WIQD verifies registration and installed/enabled
+state with `codex plugin marketplace list --json` and `codex plugin list --json`.
+The existing public portable plugin and marketplace descriptor work without a Codex-specific
+artifact. Native compatibility was exercised with Codex CLI 0.159.2 on Windows and public WIQD
+0.21.0; the production adapter was also exercised with public WIQD 0.23.0. This is not a
+minimum-version or runtime-readiness guarantee. Unsupported capability requires updating Codex
+through its own installation path.
+
+Codex's plugin `source.path` normally points inside its cloned marketplace; marketplace
+provenance comes from the separate `marketplaceSource` field. That field describes the current
+catalog, not a saved installation origin: rebinding a marketplace can retain foreign cache contents.
+WIQD also verifies that the installed version's complete files match the reported snapshot
+inside the same real profile. Mismatched or unverifiable older cache contents remain unverified;
+setup does not update them. A cached WIQD installation
+missing from native inventory remains an unverified conflict, not permission to install a
+second copy. Native inventory warnings or an unreadable cache also fail closed. Inspect
+Codex's native configuration and deployments manually before retrying; setup never repairs,
+removes, or re-enables them.
+
+### Cancellation and native deadlines
 
 The shared WIQD signal bridge handles both `SIGINT` and `SIGTERM`. Either signal exits 130
 while preserving completed receipts. Each native operation has its own 60-second default

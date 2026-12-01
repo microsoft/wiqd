@@ -169,6 +169,30 @@ View the currently signed-in account and token status:
 wiqd auth status
 ```
 
+### Access-token expiry and renewal
+
+The **Microsoft 365 (wiqd core)** developer provider checks every acquired
+access token before returning it to a command. Its verified expiry must be more
+than 60 seconds away. Encrypted or opaque tokens use the expiry supplied by MSAL;
+for a readable JWT, an earlier expiry claim also applies. Missing or invalid
+expiry metadata is not accepted as a usable session.
+
+If silent acquisition returns an unusable token, WIQD makes at most one additional
+silent renewal attempt with the same account, tenant, scopes, and authentication
+backend. `wiqd auth status` can renew silently but never opens an interactive
+sign-in. An unusable token is never reported as signed in.
+
+If renewal still cannot produce a usable token, run
+`wiqd auth login --interactive` from a real terminal, then retry the command.
+WIQD does not automatically sign out, delete shared credentials, switch accounts,
+or replay a provision, publish, or share request during this recovery.
+
+An expired access token or HTTP 401 does **not** by itself prove that the refresh
+token expired. Network failures, authorization denial, and cancellation remain
+separate outcomes. A successful status check also does not establish access to
+every service or permission. The separate pipeline authentication modes retain
+their documented behavior in [CI/CD Authentication](/getting-started/ci-cd-authentication/).
+
 ### Check tenant consistency
 
 Being signed in does not mean that every tool uses the same Microsoft 365
@@ -242,8 +266,31 @@ Extension auth providers use brokered authentication via MSAL (Microsoft Authent
 If brokered authentication causes issues, you can disable it with `wiqd config set disableBrokeredAuth=true`. Providers that honor this setting use the system browser for their next interactive sign-in.
 :::
 
-## Redirected Local Commands
+### Windows WAM parent window
 
+On Windows, core Microsoft 365 sign-in checks whether the foreground window
+belongs to the CLI's launching process chain and passes a verified parent to WAM.
+No environment variable is needed:
+
+```powershell
+wiqd auth login --interactive
+```
+
+Only a visible, unowned top-level window belonging to that process chain can be
+selected. Keep the initiating terminal host foreground while sign-in starts.
+WIQD does not search other windows, attach to an unrelated foreground application,
+or force focus. If foreground changes or cannot be verified, sign-in keeps WAM's
+implicit parenting. `--verbose` reports whether a parent was found, without
+printing window handles or process information. Discovery is bounded and
+cancellable. This changes neither Marketplace's own dialogs nor browser,
+non-Windows, silent-token, or CI credential authentication.
+
+To check dialog placement in an embedded terminal, run the command above and
+keep the host in the foreground. If prompted, select **Skip Marketplace setup**,
+then check whether the core sign-in dialog opens in front of the host.
+Automated tests verify parent selection and forwarding, not visual placement.
+
+## Redirected Local Commands
 Providers that support it resolve your session **before** deciding whether a sign-in prompt is needed, so an existing developer session can support lifecycle commands in a pipe or redirected local shell. This is not the CI/CD credential contract, and explicit `wiqd auth login` still requires a terminal.
 
 Such a command only fails for lack of a terminal when it genuinely needs to prompt. When that happens it says so, and points at the command that fixes it — for example:

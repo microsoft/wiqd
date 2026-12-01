@@ -42,6 +42,41 @@ of WIQD CLI installation and extension activation. See
 WIQD does not compose, refresh, or remove a host plugin. Managed extension CLIs
 remain available through normal first-use resolution and `wiqd doctor`.
 
+## Feedback destination and consent
+
+Preview a report before sending it:
+
+```bash
+wiqd feedback submit --title "Short summary" --description "Actual feedback" --dry-run --json
+```
+
+The preview shows the full report, destination, and disclosure category. The
+default `github.com/microsoft/wiqd` is public. `WIQD_FEEDBACK_REPO` overrides
+`feedbackRepo` in `~/.wiqd/.wiqd.json`; custom repositories require an explicit
+`host/owner/repo` or HTTPS repository URL. An installed internal distribution
+may supply a legacy-address mapping. If it is absent, wiqd requires explicit
+host selection rather than guessing or falling back to public publication.
+Submit and list authenticate against the selected host, without cross-host fallback.
+
+Public-default submission requires existing `feedback` and `cli-submitted`
+labels. A known private destination supplied by installed internal routing data
+also requires `needs-triage`, including direct selection. Missing mandatory labels
+stop submission before creating an issue; ask the repository owner to provision
+them. Optional type/sentiment labels and other custom repositories retain
+existing-label tolerance.
+
+Live terminal submission displays the destination and disclosure warning and
+defaults to No. JSON/headless submission requires `--yes` after reviewing and
+approving the complete preview. Decline, EOF, and Ctrl+C exit 130.
+
+After an uncertain create result, retry the **identical command**. The
+content-free journal in `~/.wiqd/feedback-submissions/` returns the prior issue
+or reconciles its operation marker, including closed issues and later pages.
+Unresolved or unreadable state blocks another create. Preserve that state and
+inspect prior submissions; do not bypass it by changing the report or calling
+`gh issue create` separately. This duplicate guard applies only to identical
+requests sharing the local journal, not across machines.
+
 ## Local diagnostic evidence
 
 Before changing a failing installation, collect its existing local state:
@@ -1606,6 +1641,7 @@ wiqd feedback submit [options]
 | `--sentiment <value>` | Feedback sentiment (positive, negative) |
 | `--no-context` | Omit auto-collected environment context |
 | `--dry-run` | Show what would be submitted |
+| `--yes` | Confirm the configured destination and disclosure without prompting (required for JSON or non-interactive submission) |
 
 **Examples**
 
@@ -1647,7 +1683,7 @@ wiqd marketplace setup [options]
 
 | Option | Description |
 | --- | --- |
-| `--host <value>` | Select one supported host: copilot or claude (default: detect both) |
+| `--host <value>` | Select one supported host: copilot, claude, or codex (default: detect all). Codex requires an existing CODEX_HOME profile. |
 | `--marketplace <value>` | Public acquisition source (default and only accepted value: microsoft/wiqd) |
 | `--dry-run` | Inspect native state and report planned actions without changing it (default: false) |
 
@@ -2978,6 +3014,8 @@ Flag changes do not trigger a plugin reinstall.
 | `connector-add` | `boolean` | `false` | `alpha` | microsoft.wiqd.core | — | Enables preview connector creation and certification preparation through MCP Platform. |
 | `agent-skills` | `boolean` | `false` | `beta` | microsoft.wiqd.core | 0.12.2 | Enables `wiqd agent add skill` and fx-core inclusion of DA-only `agent_skills` folders during agent/plugin package, provision, and publish. The DA manifest schema for skills is not yet worldwide (WW); off by default until the schema is generally available. |
 | `devui` | `boolean` | `false` | `beta` | microsoft.devui | 0.5.0 | Enables the `wiqd devui` commands (the local Work IQ DevUI web experience). Opt-in while the experience is in preview. |
+| `eval.skill-discovery` | `boolean` | `false` | `alpha` | microsoft.eval | 1.1.0 | Enables the preview SkillDiscovery evaluator for Plugin evaluations (`wiqd plugin eval`) by setting EVALS_ENABLE_SKILL_DISCOVERY for runevals. Off by default; requires an Eval CLI build that includes the evaluator. |
+| `eval.agent-orchestration` | `boolean` | `false` | `alpha` | microsoft.eval | 1.1.0 | Enables the preview AgentOrchestration evaluator for Plugin evaluations (`wiqd plugin eval`) by setting EVALS_ENABLE_AGENT_ORCHESTRATION for runevals. Off by default; requires an Eval CLI build that includes the evaluator. |
 | `partner-center-publishing` | `boolean` | `true` | `alpha` | microsoft.marketplace | 0.17.0 | Expose Marketplace authentication and Partner Center publishing (real REST/MCP actions for init, preflight, prepare, submit, status, and composed publish; static access guidance; simulated resume). |
 | `workiq-monitor` | `boolean` | `true` | `beta` | microsoft.workiq | 0.2.2 | Enables the `wiqd agent monitor` command (Insights Agent query) inside the Work IQ extension. On by default; can be set to false to hide the command. `plugin ask --component agent` and `agent list` are always available. |
 <!-- END: generated-flag-table -->
@@ -2991,6 +3029,8 @@ Every registered flag has a corresponding env var of the form `WIQD_FLAG_<UPPER_
 | `connector-add` | `WIQD_FLAG_CONNECTOR_ADD` |
 | `agent-skills` | `WIQD_FLAG_AGENT_SKILLS` |
 | `devui` | `WIQD_FLAG_DEVUI` |
+| `eval.skill-discovery` | `WIQD_FLAG_EVAL_SKILL_DISCOVERY` |
+| `eval.agent-orchestration` | `WIQD_FLAG_EVAL_AGENT_ORCHESTRATION` |
 | `partner-center-publishing` | `WIQD_FLAG_PARTNER_CENTER_PUBLISHING` |
 | `workiq-monitor` | `WIQD_FLAG_WORKIQ_MONITOR` |
 <!-- END: generated-env-table -->

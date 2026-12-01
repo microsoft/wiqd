@@ -393,6 +393,49 @@ cannot newly obtain this consent. Missing or ambiguous replies do not count as
 agreement. The following CI path requires its own explicit job-owner
 authorization; conversation approval does not grant unattended or downstream consent.
 
+### Work IQ conversation
+
+Work IQ's independent agreement has a separate conversational acceptance flow.
+Scoped product/legal approval, including CI use, is separate from WIQD's
+host-only approval. Decision acceptance does not establish release readiness
+or authorize an individual acceptance operation.
+
+Before every real command that uses Work IQ, including direct requests and
+commands inside other workflows, the assistant checks Work IQ EULA status.
+If already accepted, it continues without asking or accepting again. Otherwise
+it pauses the command and follows the confirmation flow below rather than
+running the command first and waiting for an EULA error. This covers Work IQ-backed
+commands under both `wiqd agent` and `wiqd plugin`, not unrelated commands,
+help or mock runs. Missing or invalid status evidence stops dependent work.
+
+For an explicitly requested mock run, use the global `--mock` flag (or the
+verified test launcher that injects it), not `WIQD_MOCK=true` alone. These
+commands skip proactive EULA status and consent checks; an already-observed
+unaccepted host or unresolved downstream tool does not prevent explicit mock
+execution. Mock success records no agreement, and EULA acceptance remains
+forbidden in mock mode. Never switch a real request to mock to bypass a gate;
+an actual EULA gate still stops execution.
+
+The assistant verifies the selected CLI's Work IQ gate and manifest support.
+Both the initial tokenless gate probe and its post-reply recheck run without a
+pseudo-terminal, with stdin closed and stdout captured; `--json` alone does not
+disable terminal confirmation. If the assistant cannot guarantee this execution
+mode, it stops instead of opening or automating a terminal prompt.
+It shows the independent terms link (disclosing if full text is unavailable), and
+offers **Agree and continue** / **Decline** without default agreement. Installation
+or host acceptance is not Work IQ consent. After a clear affirmative reply it
+rechecks the same launcher, tool, terms URL and opt-in before invoking
+`wiqd eula accept workiq --yes --json`. A changed installation or agreement
+requires a fresh choice; missing/ambiguous replies, refusal or cancellation stop.
+
+Successful native command completion alone is not proof of accepted state.
+The assistant separately verifies Work IQ through `wiqd eula status --json`
+before resuming only your already-authorized original task. Failure, uncertainty
+or a repeated gate stops without automatically repeating acceptance.
+Eval retains the existing complete-human-phrase relay outside CI/mock.
+For separately authorized CI acceptance and exact result checks, see
+[Work IQ explicit acceptance](/getting-started/ci-cd-pipelines/#work-iq-explicit-acceptance).
+
 ## Fresh CI runners: explicit WIQD terms acceptance
 
 Provision Node.js 24.15.0+ and npm first. Select an exact approved WIQD version
@@ -579,6 +622,32 @@ If a different prefix still wins after reinstall, compare `npm prefix -g` with
 every resolved launcher (`Get-Command wiqd -All` on PowerShell or
 `type -a wiqd` on Bash). Remove or reorder the stale prefix manually. Bootstrap
 does not scan or delete launchers outside the selected npm prefix.
+
+### Update installed the package but could not verify the command
+
+After installation, `wiqd update` automatically checks the npm package version
+and launches the `wiqd` executable resolved from its inherited PATH with
+`--version --no-banner`. This adds no confirmation prompt. Success requires
+both versions to match the exact requested target.
+
+If installation completes but verification fails, the command returns exit 1
+and reports the available npm executable, global prefix, package version, and
+PATH launcher/version. `--json` returns `UPDATE_VERIFICATION_FAILED`, with
+`error.installationCompleted: true` and observations in `error.verification`.
+The package may already have changed; the command does not roll it back.
+This also applies when channel installation succeeded but an exact target could
+not be determined independently.
+
+Compare the reported paths with `Get-Command wiqd -All` and `npm.cmd prefix -g`
+in PowerShell, or `type -a wiqd` and `npm prefix -g` in Bash. Correct the intended
+npm/PATH environment manually, then run `wiqd --version --no-banner` again.
+The updater cannot verify your parent shell's aliases, functions, or cached
+command locations, and does not automatically remove old launchers or change
+your shell profile.
+
+Pressing Ctrl+C during these automatic checks returns 130 and says verification
+was cancelled **after installation completed**. It does not undo installation.
+Optional integration warnings remain visible separately from CLI verification.
 
 ### Retired bootstrap options
 

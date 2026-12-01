@@ -1,19 +1,13 @@
 ---
 title: wiqd connector
-description: Discover connectors published in the Microsoft 365 catalog, then add one to a plugin without hand-copying its endpoint or credential reference.
+description: Find published connectors, create a connector from an MCP server or REST API, and add a connector to a plugin.
 ---
 
 # `wiqd connector`
 
-Microsoft 365 catalog titles publish ready-made agent connectors — for example the Azure DevOps
-remote MCP server, complete with its managed-connection reference. `wiqd connector` finds and
-inspects those connectors, and `wiqd plugin add connector --selector` adds one to a plugin exactly
-as published, so you never have to look up or retype an MCP URL or vault reference.
-
-Connectors are a top-level command because catalog discovery needs only your Microsoft 365
-sign-in, not a plugin project. `list` and `show` are read-only. `connector add`
-creates a server-side connector; adding a reference to a plugin remains a separate
-plugin step:
+Use `wiqd connector` to find published connectors or create one from your own
+MCP server or REST API. These commands do not require a plugin project.
+Creating a connector and adding it to a plugin are separate steps.
 
 ```bash
 wiqd connector list [--search <text>] [--auth-type <type>] [--top <n>]
@@ -24,39 +18,25 @@ wiqd connector add --input-file <private-json> [--prepare-for-certification] [--
 wiqd plugin add connector --selector <selector> [--folder <plugin>]
 ```
 
-Sign in first with `wiqd auth login`. The commands use the same Microsoft 365 identity as the rest
-of the plugin lifecycle. Discovery reads the catalog directly and does not change tenant state.
+Sign in with `wiqd auth login`. `list` and `show` read the Microsoft 365 catalog
+without changing tenant state.
 
 ## Create a connector from an MCP server
 
-**Preview, off by default.** Enable connector creation before running any
-`connector add` command, including dry-run, mock, and certification preparation:
+**Preview: disabled by default.** Enable connector creation:
 
 ```powershell
 wiqd config flags set connector-add true
 wiqd config flags show connector-add
 ```
 
-To return to the default-off state, run `wiqd config flags reset connector-add`.
-The `WIQD_FLAG_CONNECTOR_ADD` environment variable overrides the saved setting:
-`true` enables creation and `false` disables it. Clear that variable when returning
-to persisted/default behavior. See [Feature flags](/cli/reference/#feature-flags)
-for the full precedence and flag inventory.
+The flag is required for all `connector add` modes, including `--dry-run`.
+When disabled, the command is hidden from help and completion; discovery and
+`wiqd plugin add connector` remain available.
 
-When disabled, `connector add` is unavailable and omitted from CLI help and
-completion. `connector list`, `connector show`, and `plugin add connector`
-(manual or catalog-based composition) remain available. Enabling the preview
-does not grant service permissions or bypass tenant consent.
-
-`connector add` wraps an HTTPS MCP URL in a Swagger definition and calls
-`POST https://agent365.svc.cloud.microsoft/agents/connectors/add`. It works outside
-a plugin project and targets production by default; the closed pre-release
-environment selection below supports test and preprod. It does not change
-`connector list` or `connector show`, which still query the titles catalog.
-
-Ordinary and certification creation requests send
-`Accept: application/json` with `Content-Type: application/json`.
-These headers apply to the management POST only, not downstream MCP calls.
+Run `wiqd config flags reset connector-add` to restore the default.
+`WIQD_FLAG_CONNECTOR_ADD=true` or `false` overrides the saved setting; clear the
+variable to use the saved setting again. See [Feature flags](/cli/reference/#feature-flags).
 
 Save this as `learn-mcp-server.json`:
 
@@ -69,93 +49,84 @@ Save this as `learn-mcp-server.json`:
 ```
 
 ```powershell
-# Validate offline without reading credentials or calling any service
+# Validate the input offline
 wiqd connector add --input-file .\learn-mcp-server.json --dry-run --json
 
-# Create once on the production service
+# Sign in, then create the connector
+wiqd auth login --interactive
 wiqd connector add --input-file .\learn-mcp-server.json --json
 ```
 
-No Swagger or `operation` block is required for MCP input: the command generates
-the POST operation, operation ID, summary, description, 200 response, and
-`mcp-streamable-1.0` protocol marker automatically.
-The input accepts optional `description` and `operation` metadata. The full MCP
-path is preserved (`/api/mcp` above). Operation metadata can override summary,
-description, operation ID, tags, model name/description, produces, and responses,
-but cannot change the HTTP method, endpoint, or authentication. Unknown fields,
-invalid URLs, mixed auth settings, and files over 1 MiB fail before sign-in.
+`serverUrl` must be HTTPS, without credentials, a query, or a fragment.
+`displayName` is limited to **40 characters**, and the UTF-8 JSON file to **1 MiB**.
+WIQD generates the MCP Swagger definition and preserves the full server path.
+Optional `description` and `operation` fields customize its metadata; `operation`
+cannot change the method, endpoint, authentication, or MCP protocol.
+
+**Without `--dry-run`, valid input is submitted without a confirmation prompt.**
+Use `--dry-run` first: it validates input without reading credentials or contacting
+a service, but does not prove the service will accept it. Creation requires
+[production permissions](#production-authentication), even for a `NoAuth` server.
+Keep OAuth input files private and out of source control; secrets are file-only
+and are not included in output. `--mock` returns a labeled fixture without reading
+the input file or creating a connector.
+
+### Connector authentication
+
+Set `authentication` to match how users will connect to your MCP server or API.
+This is separate from the Microsoft 365 sign-in used to create the connector.
 
 | Connector authentication | Required fields in `authentication` |
 | --- | --- |
 | `NoAuth` | `type` only |
 | `APIKey` | `type`, `apiKeyName`, `apiKeyLocation` (`header` or `query`); not the key itself |
-| `EntraOAuth` | `type`, `clientAppId` (GUID), `clientAppSecret`, `scope` |
-| `ExternalOAuth` | OAuth fields above plus HTTPS `externalIdpAuthorizationUrl` and `externalIdpTokenUrl`; optional HTTPS `externalIdpRefreshUrl` when the provider refreshes tokens at a different endpoint |
+| `EntraOAuth` | `type`, `clientAppId` (nonzero application GUID), `clientAppSecret`, `scope` |
+| `ExternalOAuth` | `type`, provider-issued `clientAppId`, `clientAppSecret`, `scope`, HTTPS `externalIdpAuthorizationUrl` and `externalIdpTokenUrl`; optional `externalIdpRefreshUrl` for a separate HTTPS refresh endpoint |
 
-Keep using the `authentication` object in your private input file. WIQD translates
-it into Swagger security and, for OAuth, `oauthRegistration`; it does **not**
-send the obsolete top-level `authentication` field to MCP Platform.
-`NoAuth` generates empty security requirements; `APIKey` declares the header or
-query scheme; OAuth declares an authorization-code flow, endpoints, and scope.
-Entra uses the public-cloud `common/oauth2/authorize` and `common/oauth2/token`
-endpoints; External OAuth keeps your supplied endpoints, including an optional
-refresh URL.
+For Entra OAuth, supply one scope without spaces, such as
+`api://<resource-app-id>/access_as_user` or `https://api.contoso.com/read`.
+Include the scope name, not just the resource URI. Relative scopes are also accepted.
+External OAuth accepts space-separated scopes, such as `openid offline_access`.
+Its client ID need not be a GUID; WIQD preserves the provider's value unchanged
+(up to 8192 UTF-16 code units).
 
-External OAuth accepts space-separated scopes such as `openid offline_access`.
-Entra accepts one scope without whitespace; prefer a resource-qualified
-scope such as `api://<resource-app-id>/access_as_user` or
-`https://api.contoso.com/read`: WIQD separates the resource URI from the scope
-name. A resource URI without a scope suffix is not a resource-qualified scope.
-Legacy relative scopes retain the supplied value as the resource setting.
-
-Keep OAuth input files private and out of source control. Secrets are not accepted
-as command-line flags or included in output. Valid input submits immediately
-without a confirmation prompt; use `--dry-run` to validate without creating.
-`--mock` returns an explicitly labeled fixture
-without reading the input file or creating anything.
+WIQD translates `authentication` into Swagger security and OAuth registration,
+not a top-level service `authentication` field. `NoAuth` uses no security
+requirements; `APIKey` defines the named header or query parameter; OAuth uses
+authorization-code flow. Entra uses Microsoft's public-cloud `common` endpoints;
+External OAuth uses your supplied endpoints.
 
 ### Per-connection parameters
 
-An MCP server that runs in several regions or environments can declare
-`parameters`. Each end user then picks their values in the connection-creation
-dialog, so one connector serves every region. Reference a parameter with a
-`{name}` token in the host of `serverUrl` and, for `ExternalOAuth`, in the host
-of the OAuth URLs:
+<details>
+<summary>Configure host choices for each connection (advanced)</summary>
+
+For an MCP server with multiple hosts, declare `parameters` so users can choose
+a host when creating a connection. Use `{name}` only in the hostname:
 
 ```json
 {
-  "displayName": "Cognite Data Fusion MCP",
-  "serverUrl": "https://{host}/mcp",
+  "displayName": "Contoso MCP",
+  "serverUrl": "https://{region}.api.contoso.com/mcp",
   "parameters": {
-    "authHost": {
+    "region": {
       "type": "string",
-      "displayName": "Cognite environment",
+      "displayName": "Region",
       "required": true,
-      "defaultValue": "auth.cognite.com",
+      "defaultValue": "eu",
       "allowedValues": [
-        { "value": "auth.cognite.com", "displayName": "Production" },
-        { "value": "auth-staging.gc-bru-001.cogheim.net", "displayName": "Staging" }
+        { "value": "eu", "displayName": "Europe" },
+        { "value": "us", "displayName": "United States" }
       ]
-    },
-    "host": {
-      "type": "string",
-      "displayName": "Cognite cluster",
-      "required": true,
-      "defaultValue": "api.cognitedata.com",
-      "allowedValues": [{ "value": "api.cognitedata.com", "displayName": "Production: europe-west1-1" }]
     }
   },
-  "hostAllowlist": ["*.cognitedata.com"],
-  "authentication": {
-    "type": "ExternalOAuth",
-    "clientAppId": "00000000-0000-0000-0000-000000000000",
-    "clientAppSecret": "<secret>",
-    "scope": "openid offline_access",
-    "externalIdpAuthorizationUrl": "https://{authHost}/oauth2/authorize",
-    "externalIdpTokenUrl": "https://{authHost}/oauth2/token"
-  }
+  "authentication": { "type": "NoAuth" }
 }
 ```
+
+Replace the example hosts with your server's hosts. Parameters are supported only
+with `serverUrl`, not REST definitions. External OAuth URLs can also use hostname
+tokens, but each referenced parameter must have `allowedValues`.
 
 | Parameter field | Meaning |
 | --- | --- |
@@ -165,73 +136,51 @@ of the OAuth URLs:
 | `defaultValue` | Preselected value; must be one of `allowedValues` when both are set |
 | `allowedValues` | Dropdown choices as `{ "value", "displayName" }` entries |
 
-Rules, checked before sign-in:
+- Declare 1–10 parameters with case-insensitively unique names: a letter followed
+  by up to 63 letters, digits, or underscores. `token` is reserved for all auth
+  modes; `api_key` is also reserved for API-key auth.
+- Each dropdown accepts 1–200 unique values, up to 2048 characters per value and
+  256 per label. These limits are separate from the 1 MiB input-file limit.
+- `securestring` parameters cannot have defaults or dropdown choices.
+- URL tokens must reference required `string` parameters. Tokens cannot appear
+  in ports, paths, or queries. Host values cannot include ports; a fixed numeric
+  port may appear in the URL.
+- Add `hostAllowlist` when server-host parameters lack dropdown values or produce
+  more than 50 host combinations. It accepts up to 50 hostnames or `*.suffix`
+  patterns, such as `*.contoso.com`. Wildcard suffixes need at least two labels.
+  If supplied, it must cover every derived host when there are at most 50 combinations.
+  It is not accepted for a fixed server host.
+- Each OAuth URL may expand to at most 50 hosts. OAuth also reserves
+  `ClientId`, `ClientSecret`, `RedirectUrl`, `Scopes`, `State`, `Code`,
+  `CodeChallenge`, `CodeVerifier`, `RefreshToken`, `ResourceUri`,
+  `AuthorizationUrl`, `TokenUrl`, and `RefreshUrl`, ignoring case.
 
-- At most 10 parameters, named with a letter followed by up to 63 letters, digits
-  or underscores, unique ignoring case. Parameters cannot be named `token`
-  (any case, including NoAuth); API-key parameters cannot be named `api_key`, the generated credential
-  scheme. Securestring parameters cannot have defaults or dropdown choices.
-  OAuth also reserves its grant placeholders such as `ClientId`, `ClientSecret`,
-  `State`, `Scopes`, `Code`, `CodeChallenge` and `CodeVerifier`.
-- Tokens are allowed only in the hostname, never the port, path or query,
-  and must name a declared required `string` parameter. A fixed numeric port is allowed.
-  Host choices/defaults must not contain a port.
-- If a `serverUrl` parameter has no `allowedValues`, add `hostAllowlist` with
-  host names or `*.suffix` patterns to bound the hosts users may choose.
-  Explicit lists have at most 50 entries and must cover all finite derived hosts
-  when there are at most 50 combinations. Larger combinations require an explicit
-  list. Wildcard suffixes need at least two labels.
-- A parameter in an OAuth URL must be `required` with `allowedValues`, and each
-  OAuth URL may expand to at most 50 hosts.
-- `parameters` work only with `serverUrl`. Fixed server hosts omit `hostUrlTemplate`;
-  `hostAllowlist` requires a dynamic server-host token.
+WIQD submits parameter definitions and URL templates, substituting defaults
+(or parameter names where no default exists) into the initial concrete URLs.
+Keep logical names in your input: MCP Platform stores custom OAuth parameters as
+`token:<logicalName>`, including those with fixed OAuth URLs. NoAuth/APIKey
+parameters keep plain names; generated credential fields are unchanged.
 
-The connector is created with the default values (or the parameter name when
-there is no default) substituted into its host and OAuth URLs, together with the
-templates and parameter definitions. Authentication is still encoded in Swagger
-security and `oauthRegistration`, not a top-level service `authentication` field.
-When OAuth URLs are templated, registration keeps its provider/client/resource
-fields and adds authorization, token and refresh templates; no concrete
-`refreshUrl` is sent. Input without `parameters` retains the unparameterized
-request contract. External OAuth accepts space-separated scopes, such as
-`openid offline_access`, and writes each as a distinct Swagger scope.
-Entra OAuth still requires a single resource-relative or resource-qualified scope.
-Parameter names stay logical in the management request; MCP Platform owns native
-OAuth namespacing and policy expressions. For **all** Entra/External OAuth inputs,
-the backend stores custom parameters as `token:<logicalName>`, even with fixed
-OAuth URLs or unused declarations. NoAuth/APIKey keep plain names; generated
-OAuth/API-key credential fields are unchanged. This applies to newly created
-connectors, not migration of existing connectors. The allowlist remains an array in this
-input, not the native policy's JSON-array string.
+**Service support is required.** Per-connection parameters need MCP Platform
+dynamic-host support. OAuth URL templates also need registration and runtime
+support. A successful dry-run does not verify either prerequisite. Connection
+setup must collect required host values even for `NoAuth` connectors.
 
-**Backend prerequisite:** Per-connection fields require dynamic-host support in
-MCP Platform. OAuth URL templates additionally require matching registration
-fields and runtime support; dynamic-host support alone is insufficient.
-An offline dry-run validates WIQD input only, not backend acceptance or deployment.
-The CLI checks bounded hosts, credential-name collisions and securestring
-restrictions before authentication; the service remains authoritative for
-native lowering and policy execution. No-auth connection setup
-must also collect required host values rather than submit an empty parameter map.
+</details>
 
 ### Create a connector from a REST/OpenAPI definition
 
-Use the **same `--input-file` option**, replacing `serverUrl` with an
-`apiDefinition` object. The command selects the mode from field presence, not
-from URL or operation names. Supplying both fields, neither field, or `operation`
-alongside `apiDefinition` is an error.
-
-The embedded document follows **Swagger 2.0 (OpenAPI 2.0)**; the outer
-`displayName`, `description`, and `authentication` are connector metadata.
-OpenAPI 3.x, YAML, bare API documents, and JSON-encoded definition strings are
-not supported. Export a Swagger 2.0 JSON definition and embed it as an object;
-the command does not silently convert versions.
+Use `apiDefinition` instead of `serverUrl` in the same input file. Embed a
+**Swagger 2.0 (OpenAPI 2.0) JSON object**; OpenAPI 3.x, YAML, bare API documents,
+and JSON-encoded strings are not supported. Do not include `serverUrl`,
+`operation`, or `parameters` with a REST definition.
 
 Save this as `inventory-api.json`, replacing the illustrative host with your API:
 
 ```json
 {
   "displayName": "Contoso Inventory",
-  "description": "Retrieve inventory items by ID.",
+  "description": "List inventory items.",
   "authentication": {
     "type": "APIKey",
     "apiKeyLocation": "header",
@@ -246,34 +195,13 @@ Save this as `inventory-api.json`, replacing the illustrative host with your API
     "host": "api.contoso.com",
     "basePath": "/v1",
     "schemes": ["https"],
-    "produces": ["application/json"],
     "paths": {
-      "/items/{itemId}": {
+      "/items": {
         "get": {
-          "operationId": "GetInventoryItem",
-          "parameters": [
-            {
-              "name": "itemId",
-              "in": "path",
-              "required": true,
-              "type": "string"
-            }
-          ],
+          "operationId": "ListInventoryItems",
           "responses": {
-            "200": {
-              "description": "The requested inventory item.",
-              "schema": { "$ref": "#/definitions/InventoryItem" }
-            }
+            "200": { "description": "Inventory items." }
           }
-        }
-      }
-    },
-    "definitions": {
-      "InventoryItem": {
-        "type": "object",
-        "properties": {
-          "id": { "type": "string" },
-          "quantity": { "type": "integer", "format": "int32" }
         }
       }
     }
@@ -283,220 +211,123 @@ Save this as `inventory-api.json`, replacing the illustrative host with your API
 
 ```powershell
 wiqd connector add --input-file .\inventory-api.json --dry-run --json
+wiqd connector add --input-file .\inventory-api.json --json
 ```
 
-`apiKeyName` names a header, not an actual API key. The same authentication modes
-above apply to both input forms. WIQD translates the outer `authentication`
-object into the service's Swagger-based authentication contract. Your explicit
-settings replace document security definitions and root requirements, and
-operation-level security overrides are removed so every operation inherits the
-selected mode. This also prevents an anonymous operation override from weakening
-your selected authentication.
-
-The CLI checks the definition version, nonempty host/paths, safe HTTPS backend,
-and optional basePath/schemes/tags structure. It preserves methods, schemas,
-references, and vendor extensions without adding MCP metadata or fetching any
-references. Full Swagger/operation acceptance remains with MCP Platform/CMS:
-a successful dry-run does not prove that the service will accept the definition.
-The API's host never changes the management endpoint or token audience.
+All four authentication modes apply. The outer `authentication` settings replace
+the definition's security settings, including operation-level overrides.
+For API-key auth, supply the header or query parameter name, **not the key itself**.
+WIQD checks basic structure and HTTPS routing, preserves operations and schemas,
+and does not fetch references. The service performs full Swagger validation.
 
 ### Production authentication
 
-The production management endpoint and token audience are the default. There are no
-`--environment`, `--resource-app-id`, `--local-url`, or `--yes` options.
-This does not determine whether your connector's backend uses live or sandbox
-credentials; backend authentication is configured separately.
+Run `wiqd auth login --interactive` with the Microsoft 365 account for your
+target tenant. Your administrator must consent to delegated
+`AgentTools.PublishMCPServer.All` for the WIQD client:
 
-For developer validation, set `WIQD_MCP_PLATFORM_ENV` to target a
-non-production or local MCP Platform deployment. Values are case-insensitive; unset or
-empty means `prod`, and any other value fails before reading input or signing in.
+| Application | ID |
+| --- | --- |
+| WIQD client | `7ea7c24c-b1f6-4a20-9d11-9ae12e9e7ac0` |
+| Production resource | `ea9ffc3e-8a23-4a7d-836d-234d7c7565c1` |
 
-| Value     | Endpoint origin                                    | Token resource application             |
-| --------- | -------------------------------------------------- | -------------------------------------- |
-| `prod`    | `https://agent365.svc.cloud.microsoft`             | `ea9ffc3e-8a23-4a7d-836d-234d7c7565c1` |
-| `test`    | `https://test.agent365.svc.cloud.dev.microsoft`    | `05879165-0320-489e-b644-f72b33f3edf0` |
-| `preprod` | `https://preprod.agent365.svc.cloud.dev.microsoft` | `05879165-0320-489e-b644-f72b33f3edf0` |
-| `local`   | `http://localhost:52857`                          | `05879165-0320-489e-b644-f72b33f3edf0` |
+Enabling the preview does not grant this permission. App-only tokens are not
+supported. Creation uses the signed-in tenant and the production management
+endpoint, `https://agent365.svc.cloud.microsoft/agents/connectors/add`.
 
-PreProd uses the Test application because its own registration is not live.
-Your tenant must consent to `AgentTools.PublishMCPServer.All` on the selected
-application for the WIQD client. The `endpoint` output shows which deployment
-was called; `--mock` output is unaffected.
+### Use the created connector
 
-`local` uses the same Test/PreProd resource and delegated WIQD identity for both
-ordinary creation and certification preparation. Start your trusted local MCP
-Platform service separately on port **52857** before using it. This is a fixed
-loopback HTTP exception, not an arbitrary URL/port override or an authentication
-bypass. Redirects are refused, and HTTPS requirements for other management
-targets, MCP/REST backends and OAuth URLs remain unchanged. Local creation is
-**not a simulation**: your service can still create tenant resources.
+Save the returned `connectorId`. For OAuth, add **every returned redirect URI**
+to your OAuth app registration before users sign in. Output labels one URL
+**Redirect URI** and multiple URLs **Redirect URIs**; JSON always uses the
+`redirectUris` array, including for legacy single-URI service responses.
 
-```powershell
-$env:WIQD_MCP_PLATFORM_ENV = 'test'
-wiqd connector add --input-file .\connector.json --prepare-for-certification
-Remove-Item Env:WIQD_MCP_PLATFORM_ENV
-```
+**Creation does not publish the connector, create a connection, or add it to a
+plugin.** Publication is service-controlled. To add the connector to an existing
+plugin, use the exact returned ID and preserve its original source type:
 
-For the local developer service, use `$env:WIQD_MCP_PLATFORM_ENV = 'local'`
-instead. Run `--dry-run` first to confirm the localhost endpoint without
-authentication or submission, then omit it only when creation is intended.
-Remove the variable afterward to restore the default production target.
+| Creation input | Plugin connector kind |
+| --- | --- |
+| `serverUrl` (MCP server) | `--kind remote-mcp` |
+| `apiDefinition` (REST/Swagger API) | `--kind openapi` |
 
-**Platform login is separate from connector authentication.** Even a `NoAuth`
-MCP server or REST API requires an authenticated caller to create its connector. This command
-reuses the core WIQD Microsoft 365 client
-`7ea7c24c-b1f6-4a20-9d11-9ae12e9e7ac0`, not a new app or the catalog token.
-It silently requests delegated `AgentTools.PublishMCPServer.All` on the selected
-resource application (production defaults to `ea9ffc3e-8a23-4a7d-836d-234d7c7565c1`).
-Run `wiqd auth login --interactive`
-first. Your tenant must consent to that permission for this client; the command
-does not grant permissions, fall back to another app, or accept app-only tokens.
-The signed-in tenant is used; this command does not switch tenants or reuse the
-prototype's separately registered login application.
-
-Success reports the connector's logical ID, display name,
-and API correlation ID. The service's internal environment ID is not displayed.
-When the service returns OAuth redirect URLs, JSON and human-readable output
-include its URLs unchanged for registration in your OAuth application. JSON uses
-one field, `redirectUris`, always as an array. The service's legacy `redirectUri`
-string becomes a one-item array. Both ordinary and certification creation accept
-arrays in `redirectUri` or `redirectUris`; legacy values appear first, followed
-by plural values. Ordinary creation preserves the order and duplicates.
-Certification additionally collects `creationResults[].redirectUri`, then
-deduplicates callbacks in first-seen order. There is no scalar `redirectUri`
-output field.
-Human-readable output lists every URL under **Redirect URIs** for multiple URLs,
-or **Redirect URI** for one. Missing/null values and empty arrays are omitted.
-Add every listed URI to your OAuth app registration before users sign in.
-Only absolute HTTPS values without credentials, whitespace, control characters,
-or fragments are accepted. Ordinary values are limited to 8192 characters;
-certification values to 2048 characters. One invalid URL rejects the response
-rather than returning a partial list. WIQD never constructs, opens, or fetches
-callbacks. Certification packaging variants do not create additional callbacks.
-Creation confirmation requires only the connector ID and display name, not an
-environment ID or an exact response schema. Unknown response fields are ignored;
-malformed responses, unsafe redirect URIs, and credential echoes still fail.
-Human-readable output remains the default; add `--json` for the standard JSON envelope.
-JSON reports the input path once as `inputFile`, plus mode, endpoint,
-authentication type, result identifiers, and publication caveat.
-It does not echo environment fields, option aliases, execution flags, or the working directory.
-**Creation does not establish catalog publication,
-a connection, MCP tool readiness, or plugin composition.** Publication depends on
-service policy. The service selects creation targets according to its
-deployment policy; a single environment ID is not required in the response.
-The logical ID is distinct from a catalog title/element ID. To reference it in a
-plugin, preserve the source type used for creation:
-
-| Creation input | Plugin connector kind | Manifest node |
-| --- | --- | --- |
-| `serverUrl` (MCP server) | `--kind remote-mcp` | `toolSource.remoteMcpServer` |
-| `apiDefinition` (REST/Swagger API) | `--kind openapi` | `toolSource.openApiConnector` |
-
-The service's internal Swagger wrapper does not turn an MCP server into an
-OpenAPI plugin connector. The returned `shared_...` ID and authentication type
-do not identify the connector kind. If the original input or request already
-identifies it, no additional format choice is needed; if only a reference is
-known, establish its type and, for MCP, the endpoint before composing it.
-
-For the Learn MCP example, first create a plugin and save the server's
-`tools/list` result (the object containing `tools`) as
-`appPackage/learn-mcp-tools.json`. Then use the original endpoint and the exact
-returned ID:
+For the Learn MCP example, save the server's `tools/list` result (the object
+containing `tools`) as `appPackage/learn-mcp-tools.json` in your plugin:
 
 ```powershell
-wiqd plugin add connector --kind remote-mcp --name "Microsoft Learn MCP" --description "Search official Microsoft documentation" --url "https://learn.microsoft.com/api/mcp" --tool-description learn-mcp-tools.json --auth-reference-id "<returned-connectorId>" --dev-preview --folder .\learn-plugin
+wiqd plugin add connector --kind remote-mcp `
+  --name "Microsoft Learn MCP" `
+  --description "Search official Microsoft documentation" `
+  --url "https://learn.microsoft.com/api/mcp" `
+  --tool-description learn-mcp-tools.json `
+  --auth-reference-id "<returned-connectorId>" `
+  --dev-preview --folder .\learn-plugin
 ```
 
 Omitting `--auth-type` with a reference selects `ConnectionVault`, which requires
-the explicit `devPreview` manifest opt-in shown above. The tool-description file
-must already exist under `appPackage/`; Cowork requires it even when the manifest
-schema marks it optional. Adding the reference does not create another connector.
+the `--dev-preview` opt-in shown above. Cowork requires the tool-description
+file. An MCP connector remains `remote-mcp` even though creation generates
+Swagger internally; the returned ID alone does not identify its kind.
 
-Connector `displayName` is limited to **40 characters**, checked before sign-in
-or submission in both input modes and certification preparation. This CMS limit
-does not reduce parameter-label limits (256 characters).
+### If creation fails
 
-Creation is not automatically retried. Sign-in has a 15-second deadline (exit 2)
-and the API request to 120 seconds (exit 1 with `CONNECTOR_ADD_OUTCOME_UNKNOWN`);
-after the API deadline wiqd waits up to 5 more seconds for transport to stop.
-Silent sign-in must finish settling before wiqd returns after its deadline or
-cancellation, because the authentication provider shares state.
-After a request deadline, malformed response, or server error following
-submission, the connector may already exist; the error includes a 32-digit
-hexadecimal correlation ID. Valid, sanitized structured service/CMS codes and
-messages appear in JSON `error.code`/`error.message` and human diagnostics,
-including new codes and updated backend wording. Messages are credential-redacted
-and bounded; the CLI does not maintain a display vocabulary of known errors.
-For a verified pre-creation code/status receipt in a pure error response
-(400/401/403/404/409), correct the reported
-input/access/deployment issue; the uncertain-creation warning is omitted.
-Unknown codes, human wording and generic validation reasons do not establish
-definite rejection. HTTP 408/429/5xx, timeouts, partial certification outcomes and
-malformed/unsafe error bodies still report uncertainty, even when safe service
-details are shown. Raw bodies, credentials, HTML, stack traces and nested
-exceptions are never displayed. Pressing Ctrl+C exits 130 without this warning.
-Use the correlation ID to inspect service logs/existing resources before retrying;
-absence from `connector list` does not prove creation failed because that command
-queries published titles rather than all created connectors.
+Follow the reported error. WIQD shows sanitized service codes and messages in
+human-readable output and JSON `error.code` / `error.message`, including
+unfamiliar service codes.
+
+**If the outcome is unknown, check before retrying.** A timeout, server error,
+partial certification result, or invalid response can occur after creation.
+Use the returned correlation ID to ask your service administrator to check logs
+and existing connectors. Absence from `connector list` is not proof of failure:
+it lists published catalog entries, not all created connectors.
+
+WIQD never retries creation automatically. Verified pre-creation rejections
+omit the uncertain-outcome warning; fix the reported input, permission, conflict,
+or deployment issue. Otherwise, an HTTP error or a message saying "rejected"
+does not prove nothing was created.
 
 ### Prepare a connector for certification
 
-Use `--prepare-for-certification` (alias `--prepareForCertification`) on both
-creation and packaging when preparing certification artifacts:
+Use `--prepare-for-certification` for certification preparation instead of
+ordinary creation. Use the same input file, without a `connector` wrapper or
+`connectionVaultId`:
 
 ```powershell
 wiqd connector add --input-file .\inventory-api.json --prepare-for-certification --dry-run --json
 wiqd connector add --input-file .\inventory-api.json --prepare-for-certification --json
 ```
 
-The same input file is validated and translated into a nested
-`{ "connector": { ... } }` creation request, submitted once to
-`POST https://agent365.svc.cloud.microsoft/agents/connectors/certification`.
-Do not wrap your input file in `connector`; WIQD supplies the API envelope.
-Do not supply `connectionVaultId`: the service derives the credential-storage
-key from the creation response, removing only its trailing `-<tenantId>` suffix.
-MCP Platform owns tenant service-connector creation and Marketplace staging of
-static OAuth client credentials. NoAuth/APIKey have no static OAuth credentials
-to stage. WIQD never calls CMS or Marketplace directly.
-This requires deployment of the connector-creation certification API and its
-tenant-scoped CMS service API. A credentials-only HTTP 204 or partial HTTP 207
-is not successful creation. Deployment failures do not fall back to ordinary add.
+The service creates a tenant-scoped connector and stages static OAuth client
+credentials for Marketplace. This requires the certification API and its
+tenant-scoped connector service to be deployed; WIQD does not fall back to
+ordinary creation if they are unavailable. **Preparation is not certification
+approval or publication.**
 
-Copy the returned **`connectorId` exactly**: `shared_<apiId>-<tenantId>`, with
-a terminal nonzero, 36-character tenant GUID and at most 128 characters total.
-Only the final `-<GUID>` is the tenant suffix, so `shared_ronak-test-<tenantId>`
-has primary reference `shared_ronak-test`; hyphens and underscores in API IDs are
-preserved. Live creation checks that suffix against the validated token's `tid`,
-case-insensitively, without exposing token claims. A mismatch rejects the response
-as unconfirmed creation; inspect the existing connector before retrying.
-Do not construct the ID from the display name. Success additionally reports
-`prepareForCertification: true` and `validationConnectorId` (the same complete ID,
-not an ID ending in `_validation`). This does not create a connection, compose a plugin, or certify,
-approve, or publish anything.
+Copy the returned `connectorId` exactly (`shared_<apiId>-<tenantId>`).
+`validationConnectorId` contains the same complete ID. WIQD checks the tenant
+suffix against your signed-in tenant; do not construct the ID from a display name
+or append `_validation`.
 
-Compose the complete returned ID into a plugin separately, after opting into the
-preview shape, **preserving the original MCP or REST source type**. For the
-Inventory REST API example:
+For the Inventory REST example, add it to an existing plugin, then package:
 
 ```powershell
-wiqd plugin add connector --kind openapi --name "Inventory" --description "Inventory API" --auth-reference-id "<returned-connectorId>" --dev-preview --folder .\inventory-plugin
-wiqd plugin package --path .\inventory-plugin --offline --prepare-for-certification --output .\dist\inventory.zip --json
+wiqd plugin add connector --kind openapi `
+  --name "Inventory" --description "Inventory API" `
+  --auth-reference-id "<returned-connectorId>" `
+  --dev-preview --folder .\inventory-plugin
+
+wiqd plugin package --path .\inventory-plugin --offline `
+  --prepare-for-certification --output .\dist\inventory.zip --json
 ```
 
-For an MCP server, use the `--kind remote-mcp` command above with its original
-URL, tool-description file, and complete certification `connectorId` instead.
-Certification preparation changes packaging references, not connector kind.
+For MCP, use the earlier `--kind remote-mcp` example with the original URL,
+tool-description file, and complete certification ID.
 
-Use normal provisioned packaging without `--offline` when needed. Packaging
-produces `inventory.zip` with `shared_<apiId>` references and
-`inventory.validation.zip` with the exact returned `shared_<apiId>-<tenantId>`
-references. Only the primary ZIP removes the tenant suffix; neither appends
-`_validation`. Both paths must be new. See
+Packaging creates `inventory.zip` with `shared_<apiId>` references and
+`inventory.validation.zip` with the complete tenant-suffixed references.
+Both output paths must be new. `--offline` validates the reference format without
+sign-in or network access; omit it for provisioned packaging. See
 [certification packaging](/cli/plugin-package/#certification-packages).
-Offline packaging checks the canonical shape without authentication or network;
-it cannot establish which tenant is currently signed in.
-Offline dry-run reports the selected endpoint without staging credentials;
-mock creation stays explicitly simulated and reads no input file.
 
 ## Find a connector
 

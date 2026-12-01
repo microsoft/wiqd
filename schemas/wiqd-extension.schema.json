@@ -666,6 +666,10 @@
           "type": "boolean",
           "description": "When true, this arg is registered as a commander POSITIONAL argument (`wiqd agent review gate <name>`) instead of a `--flag`. The builder uses commander's optional `[name]` form and leaves `required: true` enforcement to ManifestExecutor, so parent command args never block child subcommand dispatch and `defaultFrom` can populate values before the final required check. The parsed value threads into the executor's expression/argMap context under the bare arg `name` (no leading `--`), so a positional and a flag are interchangeable from the manifest's `argMap`/`bindArgs` point of view. Defaults to `false` (flag behavior)."
         },
+        "repeatable": {
+          "type": "boolean",
+          "description": "Collect repeated string flags as an ordered array, consuming one value per occurrence."
+        },
         "discover": {
           "type": "string",
           "description": "Command that finds this option's value, shown when the option is missing. \"You're missing --id\" is half an error; the other half is where to get one. Declared per option because only the extension knows which lookup applies."
@@ -708,7 +712,45 @@
           "description": "Optional shell-completion source for this option's VALUE. Lets an extension own the completion of its own args (e.g. ATK declaring that `--env` completes from `env/.env.<name>`) instead of the host hardcoding that domain knowledge. The host runs the named primitive in-process during `wiqd __complete` — see completion/completion-primitives.ts."
         }
       },
-      "required": ["name"]
+      "required": ["name"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "repeatable": {
+                "const": true
+              }
+            },
+            "required": ["repeatable"]
+          },
+          "then": {
+            "properties": {
+              "positional": {
+                "const": false
+              },
+              "type": {
+                "const": "string"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["default"]
+                },
+                {
+                  "required": ["defaultFrom"]
+                },
+                {
+                  "required": ["choices"]
+                },
+                {
+                  "required": ["enum"]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "ExtensionAuthCommand": {
       "type": "object",
@@ -1458,8 +1500,8 @@
         },
         "stdioMode": {
           "type": "string",
-          "enum": ["buffered", "protocol"],
-          "description": "Refines `stdioPassthrough`. `buffered` (the default) forwards captured stdout only after a successful exit. `protocol` relays stdout while the child is alive so bidirectional stdio protocols can exchange messages."
+          "enum": ["buffered", "protocol", "interactive"],
+          "description": "Refines `stdioPassthrough`. `buffered` (the default) forwards captured stdout only after a successful exit. `protocol` relays stdout while the child is alive so bidirectional stdio protocols can exchange messages. `interactive` inherits all terminal streams without capturing child output."
         },
         "passthroughExitCodes": {
           "type": "array",
@@ -1479,7 +1521,7 @@
               }
             ]
           },
-          "description": "Canonical buffered passthrough failure codes whose stdout/stderr and exact code remain child-owned. Invalid with `noUpstream` or protocol stdio.",
+          "description": "Canonical buffered passthrough failure codes whose stdout/stderr and exact code remain child-owned. Valid only with an upstream and buffered stdio.",
           "minItems": 1,
           "uniqueItems": true
         },
@@ -1665,13 +1707,39 @@
                 "not": {
                   "properties": {
                     "stdioMode": {
-                      "const": "protocol"
+                      "enum": ["protocol", "interactive"]
                     }
                   },
                   "required": ["stdioMode"]
                 }
               }
             ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "stdioMode": {
+                "const": "interactive"
+              }
+            },
+            "required": ["stdioMode"]
+          },
+          "then": {
+            "properties": {
+              "stdioPassthrough": {
+                "const": true
+              }
+            },
+            "required": ["stdioPassthrough"],
+            "not": {
+              "properties": {
+                "noUpstream": {
+                  "const": true
+                }
+              },
+              "required": ["noUpstream"]
+            }
           }
         },
         {
@@ -2296,6 +2364,10 @@
             "type": "string"
           }
         },
+        "launcherUserAgentEnvVar": {
+          "type": "string",
+          "description": "Host-owned `wiqd/<version>` User-Agent variable for manifest commands, EULA acceptance, and `wiqd exec`."
+        },
         "featureFlagEnv": {
           "type": "object",
           "additionalProperties": {
@@ -2316,6 +2388,11 @@
         "installCommand": {
           "type": "string",
           "description": "The exact, argv-splittable shell command (no quoted args) that installs this upstream binary — distinct from `installHint`, which is a human sentence that MAY wrap the command in prose. The prerequisite preflight gate's consent-gated install offer runs this command verbatim, so it must be runnable as-is. This is only for unmanaged upstreams. Managed upstreams install from their extension-owned exact package pin and cannot declare this field. Omit it when the tool has no single runnable install command; the gate then falls back to printing installHint without offering to run anything."
+        },
+        "installPrompt": {
+          "type": "string",
+          "const": "choice",
+          "description": "Opt in to explicit manual/automatic/cancel setup choices with installHint."
         },
         "timeoutHint": {
           "type": "string",

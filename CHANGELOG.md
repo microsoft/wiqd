@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.2.0] — 2026-12-01
+
+> **General availability.** This is a stable release of wiqd.
+
+### Features
+
+- support Codex marketplace setup
+- add Cowork CLI integration and consented setup
+- require EULA confirmation before Work IQ commands
+- gate SkillDiscovery and AgentOrchestration evaluators behind feature flags
+- confirm destinations and recover uncertain submissions
+- add Partner Center CI/CD guidance
+- identify WIQD-launched Evals requests to WorkIQ
+- identify WIQD as the Evals launcher with wiqd/<version>
+
+### Fixes
+
+- reject conflicting preview evaluator dotenv flags
+- verify the PATH launcher after installation
+- distinguish unverified Defender exclusions
+- show marketplace setup progress
+- list detected hosts during marketplace setup
+- report resolved version probe failures truthfully
+- keep gated publish optional in artifacts
+- secure Partner Center pipeline inputs
+- use the Evals launcher User-Agent variable
+- protect upstream launcher attribution
+- reserve process group control
+
 ## [1.1.0] — 2026-11-20
 
 > **General availability.** This is a stable release of wiqd.
