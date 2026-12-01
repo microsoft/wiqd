@@ -2,8 +2,8 @@
   "schema": "wiqd-notice-provenance/1",
   "generator": "scripts/gen-notice.mjs",
   "subject": "@microsoft/wiqd",
-  "inputDigest": "2a49204e1bd9d41e69fd53b96fd1dc885b5d4df7068eda9d98e365d7f07020a5",
-  "componentCount": 546,
+  "inputDigest": "b51adf916c3ca8500470514889f34e91990f9e69e57f89adf796abf67de5aef7",
+  "componentCount": 549,
   "components": [
     {
       "type": "npm",
@@ -526,7 +526,7 @@
     {
       "type": "npm",
       "name": "@hono/node-server",
-      "version": "1.19.14",
+      "version": "1.19.18",
       "license": "MIT",
       "origin": "runtime"
     },
@@ -590,6 +590,13 @@
       "type": "npm",
       "name": "@microsoft/app-manifest",
       "version": "1.1.5-alpha.c6a82105bc.0",
+      "license": "MIT",
+      "origin": "bundled"
+    },
+    {
+      "type": "npm",
+      "name": "@microsoft/copilot-sdk",
+      "version": "2.0.0-preview.1",
       "license": "MIT",
       "origin": "bundled"
     },
@@ -1566,7 +1573,7 @@
       "name": "dotenv",
       "version": "18.0.5",
       "license": "BSD-2-Clause",
-      "origin": "managed"
+      "origin": "bundled+managed"
     },
     {
       "type": "npm",
@@ -1767,14 +1774,14 @@
     {
       "type": "npm",
       "name": "fast-uri",
-      "version": "3.1.7",
+      "version": "3.1.9",
       "license": "BSD-3-Clause",
       "origin": "both"
     },
     {
       "type": "npm",
       "name": "fast-xml-parser",
-      "version": "5.8.0",
+      "version": "5.12.0",
       "license": "MIT",
       "origin": "bundled"
     },
@@ -1977,7 +1984,7 @@
     {
       "type": "npm",
       "name": "hono",
-      "version": "4.12.25",
+      "version": "4.13.18",
       "license": "MIT",
       "origin": "runtime"
     },
@@ -2103,7 +2110,7 @@
     {
       "type": "npm",
       "name": "ip-address",
-      "version": "10.3.1",
+      "version": "10.7.6",
       "license": "MIT",
       "origin": "runtime"
     },
@@ -2356,6 +2363,13 @@
       "type": "npm",
       "name": "longest-streak",
       "version": "3.1.0",
+      "license": "MIT",
+      "origin": "bundled"
+    },
+    {
+      "type": "npm",
+      "name": "lossless-json",
+      "version": "4.3.3",
       "license": "MIT",
       "origin": "bundled"
     },
@@ -3020,7 +3034,7 @@
     {
       "type": "npm",
       "name": "postcss",
-      "version": "8.5.21",
+      "version": "8.5.23",
       "license": "MIT",
       "origin": "bundled"
     },
@@ -3069,7 +3083,7 @@
     {
       "type": "npm",
       "name": "qs",
-      "version": "6.15.2",
+      "version": "6.16.1",
       "license": "BSD-3-Clause",
       "origin": "both"
     },
@@ -3307,7 +3321,7 @@
     {
       "type": "npm",
       "name": "side-channel",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "license": "MIT",
       "origin": "both"
     },
@@ -3721,6 +3735,13 @@
       "type": "npm",
       "name": "vscode-jsonrpc",
       "version": "9.0.2",
+      "license": "MIT",
+      "origin": "bundled"
+    },
+    {
+      "type": "npm",
+      "name": "vscode-jsonrpc",
+      "version": "10.0.0",
       "license": "MIT",
       "origin": "bundled"
     },

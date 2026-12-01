@@ -1,16 +1,17 @@
 ---
-title: Agent component pipeline setup
-description: Prepare WIQD authentication and lifecycle commands for an existing CI/CD system.
+title: Agent lifecycle pipeline setup
+description: Prepare WIQD authentication and commands for agent development and deployment pipelines.
 ---
 
 # Set up agent-component development CI/CD
 
 The plugin is the app package you ship; a declarative agent is an optional
-component. This page documents the shipped **agent-project** `agent-ci-cd`
-workflow and its agent-specific command body, not a plugin-aware pipeline
-generator. Do not apply that executable body unchanged to a `wiqd plugin`
-project. For plugin commands and their validation, environment, and publishing
-requirements, see [Build a Plugin](/getting-started/build-a-plugin/).
+component. This page documents the shipped `agent-ci-cd` workflow. Its org-catalog command
+body is agent-project-specific and must not be applied unchanged to an unrelated
+`wiqd plugin` project. The commercial Marketplace lifecycle instead uses the selected
+project, reviewed publisher binding, and exact approved package. For general
+plugin commands and their validation and environment requirements, see
+[Build a Plugin](/getting-started/build-a-plugin/).
 
 The installed **wiqd skill** helps prepare WIQD's part of your pipeline:
 authentication, project/environment inputs, lifecycle commands and result handling.
@@ -96,11 +97,43 @@ advisory DA plus the complete `3p/public-stable` WIQD skill. It prepares that
 final ZIP locally, publishes the inspected build artifact, then personally deploys
 it through `wiqd plugin provision package`.
 There is no plugin import, source-project provision or second packaging step.
-It consumes
-the public `wiqd eula accept wiqd --yes --json` command above; it does not
-provide a separate EULA implementation or require delegated credentials for
-host acceptance. The job owner must review the terms and authorize both
-acceptance and deployment before queuing.
+Before consent, its separate `prewarm` step runs `wiqd doctor --json` to
+install or repair active managed CLIs, including Work IQ and Eval. It requires
+a healthy report and exactly one successful `workiq --json` readiness check.
+This does not accept either agreement or sign in; pending EULA warnings are
+allowed. Prewarm failure stops the job before the consent step.
+For a valid unhealthy doctor report, the failure includes a bounded, redacted
+summary of failed check names, diagnostic codes and messages. Use those checks to
+repair the runner before a new run; a diagnostic summary never authorizes consent.
+Malformed reports and raw child output remain withheld, and the original failure
+exit code is preserved.
+Its existing consent step runs the public `wiqd eula accept wiqd --yes --json`
+command, followed by `wiqd eula accept workiq --yes --json` and an independent
+`wiqd eula status --json` check through the same CLI. The step requires valid
+host acceptance, Work IQ command completion, and exactly one Work IQ status row
+reporting `accepted` for the same terms URL before continuing. Failure or
+uncertain evidence stops without retrying acceptance or calling Work IQ directly.
+It does not provide a separate EULA implementation or pass delegated credentials
+to acceptance or status checks. The job owner must review both agreements and
+explicitly authorize each acceptance and the deployment before queuing; host
+acceptance does not imply Work IQ consent. Mock acceptance remains prohibited.
+
+The consent log shows `Before` and `After` WIQD/Work IQ states as indented JSON
+using the status report's `wiqd` and `tools` structure with only validated
+`tool`, `state` and `eulaUrl` fields, the explicit
+acceptance commands and their validated outcomes, and each state transition.
+Already-accepted agreements may remain `accepted -> accepted`; Work IQ command
+completion alone is not state verification. The initial status must be readable:
+`binary-unresolved` (status exit 2) means a binary is unavailable, not that its
+agreement is unaccepted, and now stops consent rather than triggering installation
+during acceptance. Other precheck failures also stop the phase; final status must succeed with
+both agreements accepted. Logs omit raw child output, credentials and consent
+records; progress goes to stderr and stdout retains the final JSON result.
+The repository pipeline buffers this step's output until the consent script
+exits, then prints progress followed by the final result through one channel.
+This keeps the final JSON from appearing inside a status snapshot when Azure
+combines stdout and stderr. Failures retain their original exit code and
+diagnostic output, and temporary log storage is removed.
 
 This repository pipeline supports **refresh-token authentication only**; there is
 no `authMode` selector or password fallback. Configure `M365_REFRESH_TOKEN` as a
@@ -175,9 +208,11 @@ authentication**. Choose one with your tenant owner.
 | Refresh token | Nonempty protected `M365_REFRESH_TOKEN` and a required tenant GUID in `M365_TENANT_ID`; both password inputs entirely absent, including empty definitions. |
 
 Password mode requires no refresh-token bootstrap. For refresh-token mode only,
-obtain the token locally in a private terminal and store it directly in your
-approved secret store. Follow [Pipeline authentication](/getting-started/ci-cd-authentication/)
-for bootstrap, renewal, policy limits and troubleshooting.
+obtain the token once on a persistent workstation in a private terminal and store
+it directly in your approved secret store. This is not runner setup: every clean,
+randomly assigned runner receives the token through its process environment.
+Follow [Pipeline authentication](/getting-started/ci-cd-authentication/) for
+bootstrap, renewal, policy limits and troubleshooting.
 
 Use the snippets below to inject the selected credential names into the
 authenticated process environment. Never commit or paste secret values, pass
@@ -210,16 +245,27 @@ cleanup is not an automatic stage.
 Offline source validation is not final-package validation, eval, certification or permission to
 publish. Org-catalog submission is not public Marketplace publication.
 
-### Partner Center is a separate authentication path
+### Commercial Marketplace lifecycle authentication
 
-`wiqd publish pc` uses the Marketplace provider, not the core pipeline credentials
-above. `--authorize-submit` is submission consent, not a clean-runner sign-in
-mechanism. This build requires a previously established Marketplace session and
-accessible protected OS storage under the runner's user. Core username/password
-and refresh-token inputs do not establish it. Ephemeral runners can validate and
-package, then hand publishing to an authenticated operator. See
+`wiqd publish pc` uses the Marketplace provider, which creates a separate
+memory-only Graph/Marketplace session from the same caller-managed
+`M365_REFRESH_TOKEN` used by core refresh-token mode. It requires exact
+`CI_ENABLED=true`, a tenant GUID in `M365_TENANT_ID`, and a selected project's
+`partner-center.json` with the same tenant. It does not support the core
+username/password mode, a service principal, workload identity, or a copied
+protected developer session.
+
+`--authorize-submit` is invocation-scoped submission consent, not authentication.
+An approved release step can publish without interactive input when it includes
+that flag; credentials, prior Draft preparation, or pipeline setup do not imply
+authorization. The human establishes the publisher binding and bootstraps the
+refresh token on a persistent workstation outside CI. The minimal nonsecret
+binding may be committed, but the complete publishing configuration contains the
+secret `hideKey`; keep it out of version control and supply it at the selected
+project's `partner-center.json` path through an approved protected-file mechanism.
+The runner needs no prior sign-in, affinity, or persisted authentication cache. See
 [Marketplace authentication in automation](/getting-started/publish-to-partner-center/#marketplace-authentication-in-automation)
-for the supported boundary and setup.
+for the exact package-validation, command and recovery flow.
 
 ## Wire authentication and commands into the pipeline
 

@@ -11,20 +11,20 @@ pipelines. For WIQD prerequisites, lifecycle commands and GitHub/Azure step snip
 [Pipeline setup](/getting-started/ci-cd-pipelines/).
 
 WIQD supports both username/password and refresh-token authentication for **trusted CI/CD pipeline
-runs using the core/fx-core backend**, not general WIQD sign-in. For local development,
+runs using the core/fx-core backend**. Refresh-token mode also supports direct
+Partner Center publishing when the project binding selects the same tenant.
+Core lifecycle and Marketplace publishing create independent memory-only sessions
+from the same caller-managed secret and acquire their own resource-specific access
+tokens; neither extension reads or reuses the other's in-process cache.
+For local development,
 use [interactive authentication](/getting-started/authentication/). The local refresh-token
 bootstrap command is an exception only in where it runs: it prepares a pipeline
 secret and does not sign you into your normal WIQD developer session.
 
 These modes support core-backed `wiqd plugin provision`, `wiqd plugin publish`, and
-`wiqd plugin share`, and corresponding plugin lifecycle operations. They do not
-authenticate Work IQ, eval, other extensions, or arbitrary Azure/SPFx drivers. Those require their
-own credentials.
-
-For `wiqd publish pc`, neither credential mode on this page authenticates
-Marketplace. That extension uses its own protected OS session and has no
-supported clean-runner bootstrap in this build. See
-[Marketplace authentication in automation](/getting-started/publish-to-partner-center/#marketplace-authentication-in-automation).
+`wiqd plugin share`, and corresponding plugin lifecycle operations. Refresh-token
+mode additionally supports `wiqd publish pc`; username/password mode does not.
+Work IQ, eval, and other extension-owned drivers retain their own credentials.
 
 ## Configure a Trusted Pipeline
 
@@ -49,10 +49,10 @@ $env:CI_ENABLED = "true"
 wiqd plugin provision --env dev
 ```
 
-**Do not run `wiqd auth login` in CI.** It requires a real terminal, regardless of
-these environment inputs. Token acquisition occurs on demand through the core
+**Do not run `wiqd auth login` in CI.** It requires a real terminal for developer
+providers. Token acquisition occurs on demand through the selected extension
 provider. `wiqd auth status` is not TTY-gated and can acquire/renew tokens silently,
-but its result does not prove access to every lifecycle resource.
+but its result does not prove access to every lifecycle or Marketplace resource.
 
 ## Username/Password Mode
 
@@ -122,6 +122,13 @@ Supply `CI_ENABLED=true`, a tenant GUID in `M365_TENANT_ID`, and a nonempty
 empty. A present empty/whitespace RT, disabled CI, or invalid tenant fails closed.
 There is no password, browser, broker, developer-cache or interactive-override fallback.
 
+For direct Partner Center publishing, the exact project selected by the command's
+current directory or `--path` must contain `partner-center.json` with the same
+tenant GUID. WIQD then acquires separate Graph and Marketplace tokens and verifies
+the current seller before publishing. The refresh token authenticates the caller;
+it does not replace `--authorize-submit`, grant Partner Center permissions, accept
+legal terms, or bypass certification gates.
+
 ### Renewal and Replacement
 
 Each process imports the original secret once and silently acquires access tokens
@@ -141,8 +148,10 @@ providers participating in logout keep their own cleanup behavior.
 
 ## Consent and Resource Limits
 
-Refresh bootstrap requests only AuthSvc `Region.ReadWrite`. Successful export does
-not prove access to all audiences. Both pipeline modes remain subject to delegated
+Refresh bootstrap requests only AuthSvc `Region.ReadWrite`. The same client-bound
+refresh token can request the direct-publishing resources only when tenant policy,
+delegated consent, and publisher access permit them. Successful export does not
+prove access to all audiences. Both pipeline modes remain subject to delegated
 consent, user permissions, MFA, Conditional Access and service policy; neither is
 an app-only/workload identity. Further resources need the client's existing
 delegated consent/preconsent and the user's applicable permissions and roles.

@@ -19,6 +19,8 @@ Newly scaffolded projects may already contain `evals/prompts.json`. In that case
 
 `wiqd agent eval` does **not** require `m365agents.yml` or a provisioned ATK project. It needs only (1) a prompts file and (2) a resolvable agent title ID — sourced from `env/.env.<env>` (`M365_TITLE_ID`) or from `--agent-id`.
 
+`wiqd agent eval` and `wiqd exec runevals` set `M365_COPILOT_EVAL_LAUNCHER_USER_AGENT=wiqd/<wiqd-version>` for the process they launch. Supporting Evals versions append it to their usual header: `m365-copilot-eval/<evals-version> (<platform>; node/<node-version>; python/<python-version>) wiqd/<wiqd-version>`. Without the variable, those versions of `runevals` omit the trailing `wiqd/<wiqd-version>`. Requests carrying both products came from Evals launched by WIQD. Older requests cannot be split retrospectively.
+
 ## Running against an evals-only folder
 
 You can run `wiqd agent eval` from a folder that holds only `evals/prompts.json` plus `env/.env.<env>` carrying `M365_TITLE_ID` — no `m365agents.yml` required. The title ID is read from the env file automatically, so no `--agent-id` is needed:
@@ -143,7 +145,9 @@ inventory. Mixed packages require an explicit evaluation target.
 
 Plugin evaluators are limited to **Relevance, Coherence, Similarity, Groundedness,
 PartialMatch, ExactMatch, ToolCallSelection and ToolCallExecution** at every scope,
-including multi-turn overrides. Tool-call checks require **V2 and schema V2**.
+including multi-turn overrides. Tool-call checks require **V2 and schema V2**. The
+preview SkillDiscovery and AgentOrchestration evaluators are also accepted when their
+[preview flags](#preview-evaluators) are on.
 **Citations and Retrieval evaluators remain unsupported for Plugins.** Perceive uses
 verified factual references and Groundedness threshold 4, retaining actual source
 `context` for provenance. For new Plugin datasets,
@@ -166,6 +170,48 @@ evaluators and gaps, obtain separate write approval, then save atomically and
 validate the schema and exact count. Never run placeholder grounding context.
 
 To reduce judge throttling, manifest-aware generation recommends 8–10 items for simple agents, 12–18 for medium agents, and 20–25 for complex agents. Users can choose a different count; the selected count is verified after the file is written.
+
+## Preview evaluators
+
+The Eval CLI's preview **SkillDiscovery** and **AgentOrchestration** evaluators score
+Plugin evaluations and are off by default. wiqd exposes an alpha
+[feature flag](/cli/reference/#feature-flags) for each and forwards its resolved value
+to `runevals` as an environment variable:
+
+| Flag                       | wiqd env override                    | Forwarded to `runevals`            | Default |
+| -------------------------- | ------------------------------------ | ---------------------------------- | ------- |
+| `eval.skill-discovery`     | `WIQD_FLAG_EVAL_SKILL_DISCOVERY`     | `EVALS_ENABLE_SKILL_DISCOVERY`     | `false` |
+| `eval.agent-orchestration` | `WIQD_FLAG_EVAL_AGENT_ORCHESTRATION` | `EVALS_ENABLE_AGENT_ORCHESTRATION` | `false` |
+
+```bash
+wiqd config flags set eval.skill-discovery true
+wiqd config flags set eval.agent-orchestration true
+```
+
+Set `WIQD_FLAG_EVAL_SKILL_DISCOVERY=true` (or `WIQD_FLAG_EVAL_AGENT_ORCHESTRATION=true`)
+to enable one for a single shell instead, and use `wiqd config flags reset <name>` to
+restore the default.
+
+- Both evaluators apply only to Plugin evaluations (`wiqd plugin eval`) and require
+  `schemaVersion` `2.0.0`. They don't apply to Agent evaluations.
+- When the selected Plugin eval document requests a preview evaluator whose flag is
+  off, `wiqd plugin eval` stops before running with
+  `PLUGIN_EVAL_PREVIEW_EVALUATOR_DISABLED` and names the flag to enable. The dataset
+  isn't changed.
+- wiqd sets both variables on every `runevals` process it starts, including
+  `wiqd exec runevals`, and always sets them to `true` or `false`, so the flag
+  replaces an `EVALS_ENABLE_*` value inherited from your shell. If a selected
+  environment file or local override such as `.env.local.user` disagrees with
+  the flag for a requested evaluator, `wiqd plugin eval` stops with
+  `PLUGIN_EVAL_PREVIEW_ENV_CONFLICT`. Remove the named key from the named file
+  and configure the wiqd flag instead. The guard does not show values or edit
+  files. Direct `wiqd exec runevals` does not run this guard; dotenv values can
+  still override its forwarded flags.
+- When `runevals` runs with a flag off, as through `wiqd exec runevals`, the Eval CLI
+  skips that evaluator silently, even when the eval document requests it.
+- Enabling a flag has no effect unless the Eval CLI build includes the evaluator.
+  Older builds ignore these variables.
+- These are preview switches, not access control.
 
 ## Eval document schema
 

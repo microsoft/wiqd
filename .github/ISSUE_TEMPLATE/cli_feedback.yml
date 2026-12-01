@@ -1,0 +1,16 @@
+# Copyright (c) Microsoft Corporation.
+# Licensed under the MIT License.
+
+name: CLI feedback
+description: Submit feedback through the wiqd CLI.
+title: '[CLI Feedback]: '
+labels:
+  - cli-submitted
+body:
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Feedback
+      description: Describe your feedback. Do not include credentials or confidential information.
+    validations:
+      required: true

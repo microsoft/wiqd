@@ -105,16 +105,20 @@ Every applied non-no-op update carries a higher-version package, even a
 listing/media-only change. Without `--package`, it bumps and packages local
 source; the preview is not byte-level validation of that future ZIP.
 `--yes` alone selects no changes. In-flight certification refuses updates.
-After `applied: true`, inspect and submit the Draft in Partner Center;
-earlier CLI preparation authorization is invalidated. See the
+Earlier CLI preparation authorization is invalidated. See the
 [existing/rejected-offer walkthrough](/getting-started/publish-to-partner-center/#update-an-existing-or-rejected-offer).
 
 ### Automation authentication
 
-Marketplace requires its own existing protected OS session under the runner's
-OS identity. `--authorize-submit` grants invocation-scoped consent, not credentials.
-Core `CI_ENABLED`/`M365_*` credentials do not authenticate Marketplace.
-This build has no supported clean-runner or app-only bootstrap. See
+Clean runners can authenticate the Marketplace extension with `CI_ENABLED=true`,
+`M365_TENANT_ID=<seller-tenant-guid>`, and a caller-managed
+`M365_REFRESH_TOKEN`, with password-mode variables absent. The tenant must match
+the selected project's reviewed `partner-center.json`; the same refresh token is
+redeemed in memory for separate Graph and Marketplace access tokens.
+`--authorize-submit` grants invocation-scoped consent, not credentials. Password,
+service-principal, workload-identity, and app-only Marketplace authentication
+remain unsupported. Developer machines can instead reuse an existing protected
+Marketplace session. See
 [Marketplace authentication in automation](/getting-started/publish-to-partner-center/#marketplace-authentication-in-automation).
 
 ## Configuration file
@@ -201,5 +205,5 @@ exit code. Save the `productId` from `prepare` and the `jobId` from `submit`.
 - **One `prepare` per offer.** Use `update` for later changes.
 - **One seller per sign-in.** If sign-in picks the wrong seller, sign in with another account.
 - **`resume` is simulated, not live recovery.** If a run stops partway, check `pc status` and Partner Center.
-- **Updates do not submit.** Apply explicit selectors, review the Draft, then submit in Partner Center.
-- **No clean-runner Marketplace authentication.** Core pipeline credentials do not establish this extension's session.
+- **Updates do not submit.** Apply explicit selectors and inspect the resulting Draft in Partner Center.
+- **Delegated user authentication only in clean runners.** Refresh-token mode is supported; password, service-principal, workload-identity, and app-only modes are not.

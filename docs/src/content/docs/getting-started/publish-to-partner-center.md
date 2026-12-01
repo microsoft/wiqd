@@ -9,7 +9,20 @@ You've built your declarative agent and tried it with early users. Now you want 
 
 **wiqd prepares, uploads, submits, and tracks your offer. Partner Center verifies your account and certifies your plugin.**
 
-## How it works
+## Choose your publishing flow
+
+| Flow | Authentication | Submission authorization | Use it when |
+| --- | --- | --- | --- |
+| [Agent-guided interactive](#path-1-publish-it-conversationally) | Protected Marketplace developer session | You type `submit` | You want Copilot to guide setup and checks. |
+| [Direct interactive CLI](#path-2-publish-interactively-with-the-cli) | Protected Marketplace developer session | You type `submit` | A person is running and reviewing each step. |
+| [CI/CD pipeline](#path-3-publish-from-a-cicd-pipeline) | Caller-managed refresh token injected into a trusted job | `--authorize-submit` | You need an unattended deployment after local bootstrap. |
+
+The three flows use the same direct Partner Center engine and
+`partner-center.json` contract. Do not mix their authentication steps:
+interactive flows use `wiqd auth login`; pipelines use only the injected refresh
+token and never open sign-in UI.
+
+## Interactive publishing flow
 
 ![Partner Center lane: enroll, get verified, Microsoft 365 and Copilot program ready. wiqd lane: auth login, pc init, pc preflight, pc prepare with --yes, pc submit where you type submit, pc status. Microsoft lane: certification, Live, Agent Store. A rejection loops back through pc update.](publish-to-partner-center-assets/how-it-works.svg)
 
@@ -23,6 +36,8 @@ You've built your declarative agent and tried it with early users. Now you want 
 8. **Find it in the Agent Store** once it's certified and Live.
 
 In short: **enroll → sign in → init → preflight → prepare → submit → status → Agent Store**.
+For unattended publishing, follow [Path 3](#path-3-publish-from-a-cicd-pipeline)
+instead of adapting these interactive steps.
 
 ## Prerequisites
 
@@ -79,7 +94,13 @@ More on Microsoft Learn: [Open a developer account](https://learn.microsoft.com/
    ```
 3. **The wiqd EULA is accepted.** Any real (non-`--mock`) run needs it.
    If the extension is not bundled, install the approved public release rather than switching to an internal package. Portal submission remains an alternative.
-4. **Sign-in works on your machine.** Windows prefers WAM when available. Browser sign-in, and any non-Windows machine, needs Microsoft Edge and a free local port 8400. Protected OS storage through `keytar` is required; Linux also needs a working libsecret keyring. There is no plaintext fallback.
+4. **Interactive sign-in works on the bootstrap machine.** Windows prefers WAM
+   for the protected developer session. Browser sign-in, and any non-Windows
+   machine, needs Microsoft Edge and a free local port 8400. Protected OS storage
+   through `keytar` is required for interactive Marketplace sessions; Linux also
+   needs a working libsecret keyring. There is no plaintext fallback. A clean
+   CI runner does not use this protected session, browser, or keyring when
+   caller-managed refresh-token mode is selected.
 
 ### c. Your plugin project is ready
 
@@ -126,16 +147,16 @@ and guide me to review and submit the updated Draft in Partner Center.
 | | Hands you the exact `submit` command. **You** run it and type `submit`. |
 | **"Where's my submission?"** | Runs `wiqd publish pc status` and explains where it is. |
 
-### Two ways to run it
+### Agent-guided or direct interactive publishing
 
 | | Ask the agent | Run it yourself |
 | --- | --- | --- |
-| Best for | Your first submission, or figuring out what's missing | Repeat submissions and pipelines |
+| Best for | Your first submission, or figuring out what's missing | Interactive repeat submissions |
 | Sign-in | You run it | You run it |
 | Draft changes | Agent asks, then runs `prepare --yes` | You run `prepare --yes` |
-| Submission | You run `submit` and type `submit` | You run `submit`, or use `--authorize-submit` in CI |
+| Submission | You run `submit` and type `submit` | You run `submit` and type `submit` |
 
-## Path 2: Use the CLI directly
+## Path 2: Publish interactively with the CLI
 
 Run these from your plugin project folder:
 
@@ -182,43 +203,94 @@ Save the `productId` from `prepare` and the `jobId` from `submit`. You'll need t
 
 **Which package goes out?** Keep the validated ZIP unchanged and pass it explicitly to both commands. Without `--package`, `preflight` and `prepare` each build fresh bytes from `--package-env` (default `local`); these are not automatically the ZIP you validated. Revalidate whenever the ZIP changes. Marketplace policy checks are advisory; package validation passing is the hard gate, not a certification guarantee.
 
-### Marketplace authentication in automation
+<a id="marketplace-authentication-in-automation"></a>
 
-`--authorize-submit` is consent for this invocation, **not an authentication method**.
-Marketplace does not consume the core pipeline inputs `CI_ENABLED`,
-`M365_ACCOUNT_NAME`, `M365_ACCOUNT_PASSWORD`, or `M365_REFRESH_TOKEN`. The
-[core CI/CD authentication examples](/getting-started/ci-cd-authentication/)
-do not sign in this extension. There is no supported clean-runner,
-service-principal, or workload-identity bootstrap for Marketplace in this build.
+## Path 3: Publish from a CI/CD pipeline
 
-On a trusted persistent runner, first sign in interactively as the same OS user
-that will run the job, from the intended project:
+The pipeline flow is intentionally different from interactive publishing and
+does not depend on runner persistence:
+
+- A person performs the initial account, seller, and token bootstrap once on a
+  persistent workstation, outside CI.
+- The minimal `partner-center.json` publisher binding is nonsecret, but the
+  completed publishing configuration contains the secret `hideKey`.
+- Every randomly assigned clean runner receives the complete reviewed configuration
+  through an approved protected-file mechanism and the refresh token from the
+  pipeline secret store, then creates a memory-only session without opening a
+  browser, using a protected developer cache, or reading stdin.
+- `--authorize-submit` records invocation-scoped submission authorization; it
+  does not authenticate the job or accept Partner Center agreements.
+
+### One-time local bootstrap
+
+Run these steps once on a persistent workstation in a private interactive
+terminal, not in the pipeline or on a hosted runner:
 
 ```bash
+# Establish and verify the project's seller binding. This creates the minimal
+# partner-center.json on first use.
 wiqd auth login --interactive --tenant <seller-tenant-guid>
+
+# Obtain the caller-managed CI credential through a separate isolated browser flow.
+wiqd auth token get --tenant <seller-tenant-guid> --show-token
 ```
 
-Complete seller/binding confirmation, accept the WIQD EULA through its supported
-flow, and retain access to that user's protected OS credential store. An
-interactive desktop session succeeding does not prove a runner service can
-unlock that store. Do not copy caches or export credentials as artifacts.
-Preserve the intended project's binding and receipts securely.
+Confirm the discovered Seller ID and review the minimal `partner-center.json`
+binding. That binding alone may be committed. Run `wiqd publish pc init`, complete
+the required publishing fields, and review the resulting configuration before
+automation. The complete file contains the secret `hideKey`; keep it out of
+version control and supply it at the selected project's `partner-center.json` path
+through an approved protected-file mechanism. Store the disclosed refresh token
+separately in an approved pipeline secret store. Never commit either secret, put
+the token in command arguments, or copy an interactive Marketplace cache to the
+runner. No runner-local sign-in is needed; each run reconstructs its session from
+the protected configuration and injected environment variables.
 
-After independent package validation and explicit submission approval, that
-runner can use:
+:::note[Why token bootstrap uses a browser]
+`wiqd auth token get` deliberately uses a new memory-only authorization-code
+flow instead of WAM or another native broker. A broker owns its refresh
+credentials and does not provide the isolated, app-visible refresh-token record
+that this explicit export operation needs. The browser flow also keeps bootstrap
+separate from developer caches and works consistently across Windows, macOS, and
+Linux. This does not change ordinary `wiqd auth login --interactive`, which still
+prefers WAM on supported Windows systems.
+:::
+
+`--authorize-submit` is consent for this invocation, **not an authentication method**.
+Direct publishing supports caller-managed refresh-token authentication on trusted
+clean runners. It does not support the core username/password mode, a service
+principal, or workload identity.
+
+The intended project must receive that complete reviewed `partner-center.json`
+before the publishing command runs, and its tenant must match `M365_TENANT_ID`.
+Token bootstrap success does not prove
+Marketplace consent, seller authorization, or access to the direct-publishing
+resources. Resolve those prerequisites interactively before relying on an
+unattended deployment.
+
+### Pipeline run
+
+Build and validate the exact package before the publishing step. Inject the
+secret without printing it, remove both password-mode variables entirely, and
+run the direct Partner Center command:
 
 ```bash
+export CI_ENABLED=true
+export M365_TENANT_ID=<seller-tenant-guid>
+export M365_REFRESH_TOKEN=<injected-secret>
 wiqd publish pc --path ./agent-project --package ./release.zip --release-notes "Approved release." --authorize-submit --json
 ```
 
 Here `release.zip` is inside the selected project. Commands silently acquire
-separate Graph and Marketplace tokens from the saved session and recheck
-publisher identity. If interaction is required, stop and have the publisher
-sign in again in a real terminal under that runner identity. Do not call
-`auth login` in CI or automatically retry an uncertain mutation.
-Ephemeral hosted runners without such a session should validate/package in CI
-and hand off publishing to an authenticated operator. No live pipeline
-acceptance is implied by these instructions.
+separate Graph and Marketplace tokens in memory and recheck publisher identity.
+WIQD never writes replacement refresh tokens back to the environment or secret
+store. Every process starts from the managed secret. If interaction is required,
+stop, bootstrap locally again, and manually replace the secret. Do not call
+`auth login` in CI or automatically retry an uncertain mutation. No live pipeline
+acceptance or indefinite token lifetime is implied by these instructions.
+
+A trusted persistent runner may still use the existing OS-protected interactive
+Marketplace session instead. Do not copy those caches or export them as artifacts.
 
 ## After you submit
 
@@ -292,7 +364,7 @@ the portal before retrying.
 | `PC_UPDATE_REQUIRED` | The offer already has files or a submission. Use `pc update --dry-run`, and check `pc status` first. |
 | `PC_OUTCOME_UNKNOWN` | wiqd couldn't confirm what happened. Don't retry yet. Check `pc status` or Partner Center first. |
 | `PC_RESERVATION_LOST` | wiqd lost its local lock. Stop, preserve receipts, and inspect `pc status` and Partner Center before any manually approved rerun; use a non-synced project folder. |
-| `PC_AUTH_*` | Sign-in problem. Rerun `wiqd auth login --interactive --tenant <seller-tenant-guid>`. |
+| `PC_AUTH_*` | Sign-in problem. For protected developer sessions, rerun `wiqd auth login --interactive --tenant <seller-tenant-guid>`. For refresh-token CI, do not log in inside the pipeline: resolve policy or consent locally, rerun `wiqd auth token get`, replace the managed secret, and verify operation state before retrying. |
 
 See the [full list in the CLI reference](/cli/publish-pc/#common-errors).
 

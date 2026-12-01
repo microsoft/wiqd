@@ -90,7 +90,7 @@ plugin_install_cancelled=false
 failed_plugin_hosts=()
 
 # Stamped by sync-version.ps1 — do not edit manually.
-WIQD_INSTALLER_VERSION="1.1.0"
+WIQD_INSTALLER_VERSION="1.2.0"
 # These terms describe only the installer's stamped release, not arbitrary candidates.
 WIQD_EULA_ID="wiqd"
 WIQD_EULA_VERSION="2"
