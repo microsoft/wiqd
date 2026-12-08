@@ -82,6 +82,7 @@ This is separate from the Microsoft 365 sign-in used to create the connector.
 | `APIKey` | `type`, `apiKeyName`, `apiKeyLocation` (`header` or `query`); not the key itself |
 | `EntraOAuth` | `type`, `clientAppId` (nonzero application GUID), `clientAppSecret`, `scope` |
 | `ExternalOAuth` | `type`, provider-issued `clientAppId`, `clientAppSecret`, `scope`, HTTPS `externalIdpAuthorizationUrl` and `externalIdpTokenUrl`; optional `externalIdpRefreshUrl` for a separate HTTPS refresh endpoint |
+| `DCR` | `type` only; MCP `serverUrl` connectors only, without `parameters` or `hostAllowlist` |
 
 For Entra OAuth, supply one scope without spaces, such as
 `api://<resource-app-id>/access_as_user` or `https://api.contoso.com/read`.
@@ -95,6 +96,24 @@ not a top-level service `authentication` field. `NoAuth` uses no security
 requirements; `APIKey` defines the named header or query parameter; OAuth uses
 authorization-code flow. Entra uses Microsoft's public-cloud `common` endpoints;
 External OAuth uses your supplied endpoints.
+
+Use `DCR` (Dynamic Client Registration) when your MCP server publishes OAuth
+Protected Resource Metadata (RFC 9728) and its authorization server supports
+dynamic client registration (RFC 7591). You don't create an OAuth app or supply
+client credentials: the platform discovers the authorization server from the MCP
+endpoint, registers a client, and signs users in with PKCE. WIQD sends
+`oauthRegistration: { "provider": "ProtectedResourceMetadata" }` with no Swagger
+security. DCR isn't available for REST `apiDefinition` input or with
+`parameters`/`hostAllowlist`, and WIQD rejects those combinations before sign-in.
+Any returned redirect URIs are informational; you don't register them anywhere.
+
+```json
+{
+  "serverUrl": "https://mcp.contoso.com/mcp",
+  "displayName": "Contoso MCP",
+  "authentication": { "type": "DCR" }
+}
+```
 
 ### Per-connection parameters
 
@@ -261,11 +280,13 @@ wiqd plugin add connector --kind remote-mcp `
   --url "https://learn.microsoft.com/api/mcp" `
   --tool-description learn-mcp-tools.json `
   --auth-reference-id "<returned-connectorId>" `
-  --dev-preview --folder .\learn-plugin
+  --folder .\learn-plugin
 ```
 
-Omitting `--auth-type` with a reference selects `ConnectionVault`, which requires
-the `--dev-preview` opt-in shown above. Cowork requires the tool-description
+Omitting `--auth-type` with a reference selects `ConnectionVault`, which needs
+manifest `1.31` or later (the default for new projects) or `devPreview`. On an
+older numbered project, update `manifestVersion` and `$schema`, or add
+`--dev-preview`. Cowork requires the tool-description
 file. An MCP connector remains `remote-mcp` even though creation generates
 Swagger internally; the returned ID alone does not identify its kind.
 
@@ -321,7 +342,9 @@ wiqd plugin package --path .\inventory-plugin --offline `
 ```
 
 For MCP, use the earlier `--kind remote-mcp` example with the original URL,
-tool-description file, and complete certification ID.
+tool-description file, and complete certification ID. Don't add `--dev-preview`:
+Store production checks reject preview manifests. REST connectors still need
+`--kind openapi` with `--dev-preview`.
 
 Packaging creates `inventory.zip` with `shared_<apiId>` references and
 `inventory.validation.zip` with the complete tenant-suffixed references.

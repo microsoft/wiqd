@@ -64,6 +64,10 @@ you haven't yet, read [What is a plugin?](/concepts/plugins/) first for the ment
    Review the publisher name and URLs before provisioning. This metadata does
    not change remote ownership or Copilot's owner hover-card rendering.
 
+   New plugins retain fx-core's generated manifest version and matching schema.
+   WIQD does not override these fields. Toolchain upgrades may advance the default
+   for new projects; existing project manifests are not automatically migrated.
+
 4. **Verify your environment**:
 
    ```bash
@@ -123,11 +127,10 @@ or remote MCP connector using `ConnectionVault`, it omits export because the pin
 exporter cannot preserve the connector reference, and explains that source validation does not establish packaging or
 deployment readiness.
 
-**You say:** "Provision it, then package and share it with my team."
+**You say:** "Prepare it and share it with my team. I don't need a ZIP."
 **wiqd does:** explains that standard projects use `local` for personal testing and `dev`
 for shared deployment, selects `dev` without a default-selection question, and checks
 the project's actual scope configuration. It validates, runs `wiqd plugin provision --env dev`, then
-`wiqd plugin package --env dev`, then
 `wiqd plugin share --env dev --scope users --email <you supply>`. Each step's
 report tells you what ran and what's next, so a multi-step request like this one still gives you a
 checkpoint after every command.
@@ -141,9 +144,15 @@ are respected; missing or conflicting configuration is reported rather than
 silently replaced. Help and read-only requests do not deploy anything, and
 tenant-wide sharing requires explicit audience confirmation.
 
-This mirrors the same `create → add → validate → provision → package → share` lifecycle you'd run
-by hand — the orchestrator just chooses and sequences the commands for you, one reported step at a
-time.
+Separate ZIP export is not a sharing prerequisite. Provisioning assembles its own
+internal upload package; that does not require an additional `wiqd plugin package`.
+If you explicitly request a ZIP, WIQD packages it with its normal identity and
+validation prerequisites. If you request source changes/checks only, it stops
+after those checks without provisioning, export, upload or ZIP-only validation.
+
+An explicit "no ZIP" or "do not provision" boundary is respected. If your requested
+consumer actually requires ZIP bytes, WIQD explains the conflict and stops for
+authorization, rather than switching to offline packaging or removing your agent.
 
 ## Path 2 — Use the CLI directly
 
@@ -192,16 +201,11 @@ wiqd plugin add connector --kind openapi --name "Contoso Kusto" \
 # 3. Validate offline before you provision or package
 wiqd plugin validate --mode source --env dev
 
-# 4. Provision first — it writes the env file package/share both depend on
+# Source-only work stops here. Continue only for an authorized deployment.
+# 4. Provision if needed — reuse an already-ready selected deployment
 wiqd plugin provision --env dev
 
-# 5. Build the deployable .zip
-wiqd plugin package --env dev
-
-# 6. Validate the built ZIP through Core/TDP (uploads the ZIP; sign-in may be required)
-wiqd plugin validate --env dev --mode package
-
-# 7. Share it
+# 5. Share the deployment; no separate ZIP export is needed
 wiqd plugin share --env dev --scope users --email you@contoso.com
 # …or share with your whole tenant:
 wiqd plugin share --env dev --scope tenant
@@ -248,13 +252,24 @@ it reports the problem rather than inventing a URL from the Teams app ID or
 provisioning again.
 
 :::note
-**Order matters:** `provision` must run before `package` — `provision` writes `.env.<env>` under
+**When a separate ZIP is needed:** normal `package` requires prior provisioning.
+`provision` writes `.env.<env>` under
 the `m365agents.yml` `environmentFolderPath` (default `./env`), which `package` needs to resolve
 manifest variables and which `share` requires as a preflight. Re-provision detection and
 project-mode delete use that same configured folder. The folder must remain inside the plugin
 project, and `--env` must be a portable filename segment.
-`wiqd plugin validate --mode package` is package-first, so it needs Step 5's `.zip`
-to already exist.
+This is an artifact branch, not an extra sharing step:
+
+```bash
+wiqd plugin package --env dev --output ./plugin.zip
+wiqd plugin validate --mode package --package-file ./plugin.zip
+```
+
+Final-ZIP validation uploads the selected ZIP to Core/TDP and may require sign-in.
+It never builds a missing ZIP automatically. Source-only success is not final-ZIP,
+skill/connector runtime or service acceptance; checks not requested are not
+reported as passed. Explicit offline packaging remains connector/skill-only and
+does not support declarative agents or establish deployment readiness.
 :::
 
 Lifecycle and teardown next steps preserve the selected environment in both human
@@ -330,6 +345,29 @@ directory under `<path>/export/<format>`. The output layout uses the core backen
 writes the selected format layout; FxCore always writes `plugin.json` at the export root and uses
 `--format` only for the default output directory and reported format.
 
+For re-import into wiqd, the export also carries the declarative agent's API action manifests,
+local OpenAPI documents (including local schema references), local MCP tool-description files,
+and referenced adaptive cards.
+Their relative paths and file contents are preserved. Local OpenAPI URI references such as
+`Repair%20Record.yaml` resolve to the actual filename `Repair Record.yaml` without rewriting
+the documents. Only actual OpenAPI/JSON Schema references are followed, not `$ref` keys in
+example payloads or literal property names; remote URLs remain URLs and are not downloaded.
+Schema-position `$dynamicRef` and `$recursiveRef` references also carry local schema
+documents and their dependencies; those keywords in example data are not followed.
+Schema references honor inherited and nested `$id` base URIs, including HTTPS bases that
+keep relative references remote. Boolean JSON Schema documents (`true` and `false`) are
+preserved when referenced from schema positions. An empty schema `$ref` refers to its current
+resource; runtime specification URLs must still be non-empty. Explicit `file:` references
+to physical files are rejected because they would still point to the original project after
+import. A `file:` URI identifying an already declared embedded schema resource remains valid
+and does not trigger a filesystem lookup.
+Missing or unsafe local dependencies fail the operation rather than producing
+a successful round trip with broken actions. Dependencies cannot occupy the restored project's
+reserved `manifest.json` or `declarativeAgent.json` paths, including directories with those
+names (case-insensitively, including Windows trailing-dot/space aliases).
+This preservation does not make an M365 API action
+executable by another host.
+
 The imported project is ready for the full lifecycle. The TeamsFx importer creates its deployment
 environment (currently `dev`), and wiqd binds the package manifest to that environment's
 `TEAMS_APP_ID`. For a default import with no app ID, continue with `wiqd plugin validate --mode source --env dev`, then run
@@ -385,7 +423,7 @@ because Open Plugin has no verified representation for the `ConnectionVault` log
 
 ## Publishing paths
 
-wiqd carries you through build → validate → provision → package → publish or share. Choose the
+wiqd selects source-only, authorized deployment, or artifact delivery rather than requiring a separate ZIP for every outcome. Choose the
 tenant path based on how users should receive the plugin:
 
 - **Organization app catalog** — `wiqd plugin publish --env <env>` submits the provisioned plugin
@@ -396,7 +434,7 @@ tenant path based on how users should receive the plugin:
   from catalog submission.
 - **Public store** — run `wiqd plugin package --env <env>` and submit the `.zip` through Partner
   Center. This standalone-plugin lifecycle does not automate public-store submission.
-  Declarative-agent packages have a separate
+  Plugins that contain a declarative agent have a separate
   [direct Partner Center flow](/getting-started/publish-to-partner-center/).
   Certification and store publication remain Partner Center responsibilities.
 
@@ -421,7 +459,7 @@ Declarative-agent checks are explicitly skipped for skill/connector-only plugins
 claim those components received full runtime validation.
 
 **Where wiqd stops:** wiqd automates submission to the tenant organization app catalog, but tenant
-administrator approval remains an admin action. For supported declarative-agent packages,
+administrator approval remains an admin action. For supported plugins that contain a declarative agent,
 `wiqd publish pc` prepares, submits, and tracks your offer, while account verification,
 certification, and store publication stay with Partner Center. See
 [Publish to Partner Center](/getting-started/publish-to-partner-center/).

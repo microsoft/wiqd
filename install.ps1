@@ -100,6 +100,10 @@ $ErrorActionPreference = 'Stop'
 # / 7.0–7.2 ignore the variable, so the assignment is a safe no-op there.
 $PSNativeCommandUseErrorActionPreference = $false
 $UpdateResultPath = [Environment]::GetEnvironmentVariable('WIQD_UPDATE_RESULT_PATH')
+$script:UpdateEulaStdio = $env:WIQD_UPDATE_EULA_STDIO
+if ($null -ne $script:UpdateEulaStdio) {
+    Remove-Item Env:\WIQD_UPDATE_EULA_STDIO -ErrorAction SilentlyContinue
+}
 $script:InstallerVersionExplicit = $PSBoundParameters.ContainsKey('Version')
 if ($Channel) {
     if ($script:InstallerVersionExplicit) { throw '-Channel and -Version cannot be combined.' }
@@ -139,7 +143,7 @@ $script:FailedPluginHosts = @()
 
 
 # Stamped by sync-version.ps1 — do not edit manually.
-$script:WiqdVersion = "1.2.0"
+$script:WiqdVersion = "1.3.0"
 
 # These terms describe only the installer's stamped release, not arbitrary candidates.
 $script:WiqdEulaId = 'wiqd'
@@ -316,8 +320,8 @@ function Get-WiqdPluginHostPath {
 }
 
 function Invoke-WiqdPluginHost {
-    param([string]$Cli, [string[]]$Arguments)
-    $binary = Get-WiqdPluginHostPath $Cli
+    param([string]$Cli, [string[]]$Arguments, [string]$ExecutablePath, [int]$TimeoutMs = 0, [switch]$CooperativeStop)
+    $binary = if ($ExecutablePath) { $ExecutablePath } else { Get-WiqdPluginHostPath $Cli }
     if (-not $binary) { throw "$Cli is unavailable. Install the native host, then rerun the installer." }
     $start = [System.Diagnostics.ProcessStartInfo]::new()
     $start.FileName = $binary
@@ -336,8 +340,8 @@ function Invoke-WiqdPluginHost {
     $start.StandardOutputEncoding = [Text.Encoding]::UTF8
     $start.StandardErrorEncoding = [Text.Encoding]::UTF8
     $start.EnvironmentVariables['CI'] = 'true'
-    $timeout = 60000
-    $configured = [Environment]::GetEnvironmentVariable("WIQD_$($Cli.ToUpperInvariant())_TIMEOUT")
+    $timeout = if ($TimeoutMs -gt 0) { $TimeoutMs } else { 60000 }
+    $configured = if (-not $ExecutablePath) { [Environment]::GetEnvironmentVariable("WIQD_$($Cli.ToUpperInvariant())_TIMEOUT") }
     if ($configured -and ((-not [int]::TryParse($configured, [ref]$timeout)) -or $timeout -le 0)) {
         throw "Invalid WIQD_$($Cli.ToUpperInvariant())_TIMEOUT. Use a positive number of milliseconds."
     }
@@ -346,13 +350,15 @@ function Invoke-WiqdPluginHost {
     $started = $false
     try {
         $started = $process.Start()
-        $process.StandardInput.Close()
+        if (-not $CooperativeStop) { $process.StandardInput.Close() }
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         $timer = [Diagnostics.Stopwatch]::StartNew()
         while (-not $process.WaitForExit(100)) {
             if ($timer.ElapsedMilliseconds -ge $timeout) {
-                $failure = [TimeoutException]::new("Plugin setup failed:`n  $Cli $($Arguments -join ' ')`nError: $Cli timed out.`nLet other plugin operations finish, then rerun this installer.")
+                $recovery = if ($CooperativeStop) { 'Inspect "opencode debug paths config" and WIQD ownership/lock state before retrying; never delete an unfamiliar lock.' } else { 'Let other plugin operations finish, then rerun this installer.' }
+                $operation = if ($CooperativeStop) { 'OpenCode WIQD skill setup' } else { 'Plugin setup' }
+                $failure = [TimeoutException]::new("$operation failed:`n  $Cli $($Arguments -join ' ')`nError: $Cli timed out.`n$recovery")
                 $failure.Data['TimedOut'] = $true
                 throw $failure
             }
@@ -361,12 +367,21 @@ function Invoke-WiqdPluginHost {
         if ($code -in @(130, -1073741510)) { $code = 130 }
         return [pscustomobject]@{ ExitCode = $code; StdOut = $stdout.GetAwaiter().GetResult(); StdErr = $stderr.GetAwaiter().GetResult(); Command = "$Cli $($Arguments -join ' ')" }
     } finally {
-        if ($started -and -not $process.HasExited) {
-            if ($PSVersionTable.PSVersion.Major -ge 7) { $process.Kill($true) }
-            else { Invoke-Native { & taskkill /PID $process.Id /T /F } | Out-Null }
-            $process.WaitForExit()
+        try {
+            if ($started -and -not $process.HasExited -and $CooperativeStop) {
+                # EOF lets the runtime settle its owned work and release its own lock
+                # before the last-resort process-tree backstop.
+                $process.StandardInput.Close()
+                $null = $process.WaitForExit(10000)
+            }
+        } finally {
+            if ($started -and -not $process.HasExited) {
+                if ($PSVersionTable.PSVersion.Major -ge 7) { $process.Kill($true) }
+                else { Invoke-Native { & taskkill /PID $process.Id /T /F } | Out-Null }
+                $process.WaitForExit()
+            }
+            $process.Dispose()
         }
-        $process.Dispose()
     }
 }
 
@@ -967,6 +982,594 @@ function Invoke-WiqdPluginHelper {
     }
 }
 # native-plugin:end
+
+# opencode-skills:start
+function Invoke-WiqdOpenCodeInstall {
+    try {
+        $probe = Invoke-WiqdPluginHost 'opencode' @('debug', 'paths', 'config')
+        if ($probe.ExitCode -ne 0) {
+            return [pscustomobject]@{
+                ExitCode = $(if ($probe.ExitCode -eq 130) { 130 } else { 1 })
+                Failed = $true
+                Combined = @('OpenCode config discovery failed: opencode debug paths config.', $probe.StdErr, $probe.StdOut)
+            }
+        }
+        $tar = Get-Command tar -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $tar) {
+            throw 'OpenCode WIQD skill setup requires an existing tar executable on PATH. Install that prerequisite separately, then rerun this installer.'
+        }
+        $runtime = @'
+// opencode-runtime:start
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  closeSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createHash } from 'node:crypto';
+import { Buffer } from 'node:buffer';
+import console from 'node:console';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import process from 'node:process';
+import { execFile, spawn } from 'node:child_process';
+import { clearTimeout, setTimeout } from 'node:timers';
+import { isDeepStrictEqual, TextDecoder } from 'node:util';
+import { gunzipSync } from 'node:zlib';
+
+const source = 'https://codeload.github.com/microsoft/wiqd/tar.gz/refs/heads/main';
+const member = 'wiqd-main/plugins/wiqd/skills/wiqd';
+const markerName = '.wiqd-opencode.json';
+const schemaVersion = 'wiqd-opencode-skills/v1';
+export const OPENCODE_SKILL_REPOSITORY = 'microsoft/wiqd';
+const maxBytes = 64 * 1024 * 1024;
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const present = (path) => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+};
+
+function assertDirectoryChain(path) {
+  for (let current = resolve(path); ; current = dirname(current)) {
+    if (present(current)) {
+      const stat = lstatSync(current);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) {
+        throw new Error(`OpenCode setup refuses a linked or non-directory path: ${current}`);
+      }
+    }
+    if (dirname(current) === current) break;
+  }
+}
+
+function snapshot(root) {
+  const files = new Map();
+  const directories = [];
+  let bytes = 0;
+  function visit(directory) {
+    for (const entry of readdirSync(directory).sort()) {
+      const path = join(directory, entry);
+      const name = relative(root, path).replaceAll('\\', '/');
+      const stat = lstatSync(path);
+      if (stat.isSymbolicLink()) throw new Error(`OpenCode skill contains a link: ${name}`);
+      if (stat.isDirectory()) {
+        directories.push(name);
+        visit(path);
+      } else if (stat.isFile() && stat.nlink === 1) {
+        if (name === markerName) continue;
+        bytes += stat.size;
+        if (bytes > maxBytes || files.size >= 2000) {
+          throw new Error('OpenCode skill exceeds the supported size or file-count limit.');
+        }
+        files.set(name, digest(readFileSync(path)));
+      } else {
+        throw new Error(`OpenCode skill contains a non-regular or shared file: ${name}`);
+      }
+    }
+  }
+  visit(root);
+  return { files: Object.fromEntries(files), directories };
+}
+
+function inspectOwnedSkill(destination) {
+  if (!present(destination)) return null;
+  assertDirectoryChain(destination);
+  const marker = join(destination, markerName);
+  if (
+    !present(marker) ||
+    !lstatSync(marker).isFile() ||
+    lstatSync(marker).isSymbolicLink() ||
+    lstatSync(marker).nlink !== 1
+  ) {
+    throw new Error(`OpenCode skill collision: ${destination} is not marked as WIQD-owned.`);
+  }
+  let recorded;
+  try {
+    if (lstatSync(marker).size > 1024 * 1024) throw new Error('Oversized marker');
+    recorded = JSON.parse(readFileSync(marker, 'utf8'));
+  } catch {
+    throw new Error(`OpenCode skill ownership marker is unreadable: ${marker}`);
+  }
+  const current = snapshot(destination);
+  if (
+    recorded?.schemaVersion !== schemaVersion ||
+    recorded.source !== source ||
+    !/^[a-f0-9]{64}$/.test(recorded.archiveSha256 ?? '') ||
+    !isDeepStrictEqual(current.files, recorded.files) ||
+    !isDeepStrictEqual(current.directories, recorded.directories)
+  ) {
+    throw new Error(
+      `OpenCode skill has an invalid ownership marker or user changes: ${destination}. Preserve it and resolve the collision before retrying.`,
+    );
+  }
+  validateSkill(destination);
+  return recorded;
+}
+
+export class OpenCodeSkillSetupError extends Error {
+  constructor(code, message, recoveryDirectory) {
+    super(message);
+    this.name = 'OpenCodeSkillSetupError';
+    this.code = code;
+    this.recoveryDirectory = recoveryDirectory;
+  }
+}
+
+export function parseOpenCodeConfigOutput(output) {
+  const configDirectory = output.replace(/\r?\n$/, '');
+  skillDestination(configDirectory);
+  return configDirectory;
+}
+
+async function downloadArchive(signal) {
+  const response = await globalThis.fetch(source, { signal, redirect: 'error' });
+  if (!response.ok) throw new Error(`Public WIQD skill download failed (HTTP ${response.status}).`);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      throw new Error('Public WIQD skill archive exceeds the download limit.');
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function terminateArchiveTree(child) {
+  if (!child.pid) return true;
+  if (process.platform === 'win32') {
+    return new Promise((resolveTerminated) => {
+      execFile(
+        process.env.SystemRoot
+          ? join(process.env.SystemRoot, 'System32', 'taskkill.exe')
+          : 'taskkill',
+        ['/T', '/F', '/PID', String(child.pid)],
+        { windowsHide: true, timeout: 5000 },
+        (error) => resolveTerminated(!error),
+      );
+    });
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch (error) {
+    if (error.code === 'ESRCH') return true;
+    return false;
+  }
+  const deadline = Date.now() + 5000;
+  while (true) {
+    try {
+      process.kill(-child.pid, 0);
+    } catch (error) {
+      if (error.code === 'ESRCH') return true;
+      return false;
+    }
+    if (Date.now() >= deadline) return false;
+    await new Promise((resolvePoll) => setTimeout(resolvePoll, 25));
+  }
+}
+
+async function runTar(tarPath, args, signal, cwd) {
+  signal?.throwIfAborted();
+  return new Promise((resolveResult, reject) => {
+    const child = spawn(tarPath, args, {
+      cwd,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    });
+    let stdout = '';
+    let stderr = '';
+    let failure;
+    let termination;
+    let finished = false;
+    const rejectCleanup = () => {
+      if (finished) return;
+      finished = true;
+      signal?.removeEventListener('abort', abort);
+      reject(
+        new OpenCodeSkillSetupError(
+          'NATIVE_CLEANUP_FAILED',
+          'Owned archive-process cleanup could not be confirmed.',
+        ),
+      );
+    };
+    const stop = (error) => {
+      failure ??= error;
+      termination ??= terminateArchiveTree(child).then((terminated) => {
+        if (!terminated) rejectCleanup();
+      }, rejectCleanup);
+    };
+    const abort = () => stop(signal.reason);
+    signal?.addEventListener('abort', abort, { once: true });
+    child.on('error', (error) => {
+      failure = error;
+    });
+    child.stdout.setEncoding('utf8').on('data', (text) => {
+      if (failure || finished) return;
+      stdout += text;
+      if (stdout.length > 4 * 1024 * 1024) {
+        stop(new Error('Public WIQD archive listing exceeds the supported limit.'));
+      }
+    });
+    child.stderr.setEncoding('utf8').on('data', (text) => {
+      stderr = (stderr + text).slice(-4096);
+    });
+    child.on('close', async (code) => {
+      await termination;
+      if (finished) return;
+      finished = true;
+      signal?.removeEventListener('abort', abort);
+      if (failure) reject(failure);
+      else if (code !== 0)
+        reject(new Error(`Public WIQD skill extraction failed: ${stderr.trim()}`));
+      else resolveResult(stdout);
+    });
+  });
+}
+
+function validateSkill(root) {
+  const text = new TextDecoder('utf-8', { fatal: true })
+    .decode(readFileSync(join(root, 'SKILL.md')))
+    .replaceAll('\r\n', '\n');
+  const frontmatter = text.match(/^---\n([\s\S]*?)\n---\n/);
+  const description = frontmatter?.[1].match(/^description:[ \t]*(.+)$/m)?.[1].trim();
+  if (
+    !frontmatter ||
+    !/^name:\s*(?:wiqd|"wiqd"|'wiqd')\s*$/m.test(frontmatter[1]) ||
+    !description ||
+    /^(?:"\s*"|'\s*'|[>|][-+]?)$/.test(description) ||
+    !text.slice(frontmatter[0].length).trim()
+  ) {
+    throw new Error(
+      'The published WIQD orchestrator has invalid or missing skill frontmatter/body.',
+    );
+  }
+}
+
+function skillDestination(configDirectory) {
+  if (
+    typeof configDirectory !== 'string' ||
+    !isAbsolute(configDirectory) ||
+    // Root-relative Windows paths would inherit WIQD's current drive.
+    (process.platform === 'win32' &&
+      !/^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+(?:[\\/]|$))/i.test(configDirectory)) ||
+    // eslint-disable-next-line no-control-regex -- reason: Control bytes cannot be safe path content.
+    /[\x00-\x1f\x7f]/.test(configDirectory)
+  ) {
+    throw new Error(
+      'OpenCode setup requires exactly one absolute config path from "opencode debug paths config".',
+    );
+  }
+  const skills = join(resolve(configDirectory), 'skills');
+  assertDirectoryChain(skills);
+  return join(skills, 'wiqd');
+}
+
+export function inspectOpenCodeSkill(configDirectory) {
+  const destination = skillDestination(configDirectory);
+  const recorded = inspectOwnedSkill(destination);
+  return recorded ? { destination, archiveSha256: recorded.archiveSha256 } : null;
+}
+
+export async function installOpenCodeSkill({
+  configDirectory,
+  tarPath,
+  signal,
+  fetchArchive = downloadArchive,
+  runArchiveCommand = runTar,
+  refreshExisting = true,
+}) {
+  const destination = skillDestination(configDirectory);
+  if (
+    tarPath !== undefined &&
+    (typeof tarPath !== 'string' || !isAbsolute(tarPath) || !existsSync(tarPath))
+  ) {
+    throw new Error('OpenCode setup requires an existing tar executable at an absolute path.');
+  }
+  signal?.throwIfAborted();
+  const skills = dirname(destination);
+  assertDirectoryChain(skills);
+  mkdirSync(skills, { recursive: true });
+  assertDirectoryChain(skills);
+  const lock = join(skills, '.wiqd-opencode.lock');
+  let lockHandle;
+  try {
+    lockHandle = openSync(lock, 'wx', 0o600);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new Error(
+      `OpenCode WIQD setup is locked: ${lock}. Let the other installer finish; inspect an interrupted attempt before removing its lock.`,
+      { cause: error },
+    );
+  }
+  let work;
+  let retainRecovery = false;
+  let retainLock = false;
+  const lockIdentity = fstatSync(lockHandle);
+  const ownsLock = () => {
+    if (!present(lock)) return false;
+    const current = lstatSync(lock);
+    return current.isFile() && current.dev === lockIdentity.dev && current.ino === lockIdentity.ino;
+  };
+  const renameOwnedSkill = (from, to, expected) => {
+    // Keep retries synchronous for rollback safety; Windows readers can briefly
+    // deny renaming a freshly copied tree.
+    for (const wait of [0, 10, 20, 40, 80, 160]) {
+      if (wait) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+      assertDirectoryChain(skills);
+      if (!ownsLock())
+        throw new Error('The OpenCode setup lock changed during installation; setup stopped.');
+      if (present(to) || !isDeepStrictEqual(expected, inspectOwnedSkill(from))) {
+        throw new Error('The OpenCode WIQD skill changed during setup; retry after inspecting it.');
+      }
+      try {
+        renameSync(from, to);
+        return;
+      } catch (error) {
+        if (
+          process.platform !== 'win32' ||
+          !['EPERM', 'EBUSY', 'EACCES'].includes(error.code) ||
+          wait === 160
+        ) {
+          throw error;
+        }
+      }
+    }
+  };
+  try {
+    const previous = inspectOwnedSkill(destination);
+    if (previous && !refreshExisting) {
+      return { destination, archiveSha256: previous.archiveSha256, changed: false };
+    }
+    if (!tarPath) {
+      throw new Error('OpenCode setup requires an existing tar executable at an absolute path.');
+    }
+    const archive = await fetchArchive(signal);
+    signal?.throwIfAborted();
+    if (!Buffer.isBuffer(archive) || archive.length === 0 || archive.length > maxBytes) {
+      throw new Error('Public WIQD skill archive is empty or exceeds the download limit.');
+    }
+    try {
+      gunzipSync(archive, { maxOutputLength: maxBytes });
+    } catch (error) {
+      throw new Error(
+        `Public WIQD archive is invalid or exceeds the 64 MiB unpacked limit: ${error.message}`,
+        { cause: error },
+      );
+    }
+    work = mkdtempSync(join(skills, '.wiqd-opencode-'));
+    const archivePath = join(work, 'public.tgz');
+    writeFileSync(archivePath, archive, { flag: 'wx', mode: 0o600 });
+    // Relative archive arguments also work with MSYS tar, which otherwise
+    // interprets a Windows drive letter as a remote archive host.
+    const entries = (await runArchiveCommand(tarPath, ['-tzf', 'public.tgz', member], signal, work))
+      .replace(/[\r\n]+$/, '')
+      .split(/\r?\n/);
+    const seen = new Set();
+    for (const entry of entries) {
+      const name = entry.replace(/\/$/, '');
+      if (
+        (name !== member && !name.startsWith(`${member}/`)) ||
+        // eslint-disable-next-line no-control-regex -- reason: Archive paths must reject control bytes.
+        /[\\\x00-\x1f\x7f]/.test(name) ||
+        name
+          .split('/')
+          .some(
+            (part) =>
+              part === '.' ||
+              part === '..' ||
+              !part ||
+              /[:*?"<>|]|[. ]$/.test(part) ||
+              /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(part),
+          ) ||
+        seen.has(name.toLowerCase())
+      ) {
+        throw new Error('Public WIQD archive contains an unsafe or duplicate skill path.');
+      }
+      seen.add(name.toLowerCase());
+    }
+    if (entries.length > 3000 || !entries.includes(`${member}/SKILL.md`)) {
+      throw new Error('Public WIQD archive is oversized or does not contain the WIQD skill.');
+    }
+    const types = (await runArchiveCommand(tarPath, ['-tvzf', 'public.tgz', member], signal, work))
+      .replace(/[\r\n]+$/, '')
+      .split(/\r?\n/);
+    if (types.length !== entries.length || types.some((line) => !/^[-d]/.test(line))) {
+      throw new Error('Public WIQD archive contains a link or unsupported skill entry.');
+    }
+    const unpack = join(work, 'unpack');
+    mkdirSync(unpack);
+    await runArchiveCommand(tarPath, ['-xzf', 'public.tgz', '-C', 'unpack', member], signal, work);
+    const incoming = join(unpack, ...member.split('/'));
+    if (present(join(incoming, markerName))) {
+      throw new Error('The public skill contains a reserved WIQD installer marker.');
+    }
+    validateSkill(incoming);
+    const contents = snapshot(incoming);
+    const staged = join(work, 'skill');
+    mkdirSync(staged);
+    for (const directory of contents.directories) mkdirSync(join(staged, directory));
+    for (const file of Object.keys(contents.files)) {
+      copyFileSync(join(incoming, file), join(staged, file), constants.COPYFILE_EXCL);
+    }
+    const ownership = { schemaVersion, source, archiveSha256: digest(archive), ...contents };
+    writeFileSync(join(staged, markerName), `${JSON.stringify(ownership, null, 2)}\n`, {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    inspectOwnedSkill(staged);
+    signal?.throwIfAborted();
+    assertDirectoryChain(skills);
+    if (!ownsLock())
+      throw new Error('The OpenCode setup lock changed during installation; setup stopped.');
+    if (!isDeepStrictEqual(previous, inspectOwnedSkill(destination))) {
+      throw new Error('The OpenCode WIQD skill changed during setup; retry after inspecting it.');
+    }
+    const backup = join(work, 'previous');
+    // Keep the rename/restore boundary synchronous so cancellation cannot strand
+    // the previous skill between these two filesystem operations.
+    if (previous) renameOwnedSkill(destination, backup, previous);
+    try {
+      renameOwnedSkill(staged, destination, ownership);
+    } catch (error) {
+      if (previous) {
+        try {
+          renameOwnedSkill(backup, destination, previous);
+        } catch {
+          retainRecovery = true;
+          throw new OpenCodeSkillSetupError(
+            'SKILL_RECOVERY_REQUIRED',
+            `OpenCode skill replacement failed; the prior skill is retained at ${backup}.`,
+            relative(resolve(configDirectory), backup),
+          );
+        }
+      }
+      throw error;
+    }
+    try {
+      inspectOwnedSkill(destination);
+    } catch (error) {
+      retainRecovery = Boolean(previous);
+      throw new OpenCodeSkillSetupError(
+        'SKILL_RECOVERY_REQUIRED',
+        `OpenCode skill deployment could not be verified at ${destination}.${previous ? ` The prior skill is retained at ${backup}.` : ''} ${error.message}`,
+        relative(resolve(configDirectory), previous ? backup : destination),
+      );
+    }
+    return { destination, archiveSha256: ownership.archiveSha256, changed: true };
+  } catch (error) {
+    if (
+      error instanceof OpenCodeSkillSetupError &&
+      error.code === 'NATIVE_CLEANUP_FAILED' &&
+      work
+    ) {
+      retainRecovery = true;
+      retainLock = true;
+      error.recoveryDirectory = relative(resolve(configDirectory), work);
+    }
+    throw error;
+  } finally {
+    try {
+      if (work && !retainRecovery) rmSync(work, { recursive: true, force: true });
+    } finally {
+      closeSync(lockHandle);
+      if (ownsLock()) {
+        if (!retainLock) rmSync(lock);
+      } else {
+        // eslint-disable-next-line no-unsafe-finally -- reason: Lost lock ownership must override every result.
+        throw new Error(`OpenCode setup lock changed; unfamiliar state was preserved at ${lock}.`);
+      }
+    }
+  }
+}
+
+export async function runStandaloneOpenCodeSetup() {
+  const controller = new globalThis.AbortController();
+  let cancelled = false;
+  const cancel = () => {
+    cancelled = true;
+    controller.abort(new Error('OpenCode WIQD skill setup cancelled.'));
+  };
+  process.on('SIGINT', cancel);
+  process.on('SIGTERM', cancel);
+  // Installer children have no shared console on Windows. EOF supplies the same
+  // cooperative stop without exposing a public host command or deleting its lock.
+  process.stdin.on('end', cancel);
+  process.stdin.resume();
+  const timeout = setTimeout(
+    () => controller.abort(new Error('OpenCode WIQD skill setup timed out.')),
+    120_000,
+  );
+  try {
+    const [mode, configurationOutputPath, tarPath] = process.argv.slice(2);
+    if (mode !== '--config-output' || !configurationOutputPath || !tarPath) {
+      throw new Error('OpenCode skill setup requires its owned discovery output and extractor.');
+    }
+    const configDirectory = parseOpenCodeConfigOutput(
+      new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(configurationOutputPath)),
+    );
+    const result = await installOpenCodeSkill({
+      configDirectory,
+      tarPath,
+      signal: controller.signal,
+    });
+    console.log(
+      `WIQD public skill installed (opencode): ${result.destination}. Start a new OpenCode session and use @wiqd. This does not establish workflow readiness.`,
+    );
+  } catch (error) {
+    console.error(`OpenCode WIQD skill setup failed: ${error.message}`);
+    process.exitCode = cancelled ? 130 : 1;
+  } finally {
+    clearTimeout(timeout);
+    process.removeListener('SIGINT', cancel);
+    process.removeListener('SIGTERM', cancel);
+    process.stdin.removeListener('end', cancel);
+    process.stdin.pause();
+  }
+}
+// opencode-runtime:end
+await runStandaloneOpenCodeSetup();
+'@
+        $temporary = [IO.Path]::GetTempFileName()
+        $configurationOutputPath = $null
+        $runtimePath = "$temporary.mjs"
+        $ownsRuntime = $false
+        try {
+            $configurationOutputPath = [IO.Path]::GetTempFileName()
+            [IO.File]::Move($temporary, $runtimePath)
+            $ownsRuntime = $true
+            [IO.File]::WriteAllText($runtimePath, $runtime, [Text.UTF8Encoding]::new($false))
+            [IO.File]::WriteAllText($configurationOutputPath, $probe.StdOut, [Text.UTF8Encoding]::new($false))
+            $result = Invoke-WiqdPluginHost -Cli 'OpenCode WIQD skill acquisition' -Arguments @($runtimePath, '--config-output', $configurationOutputPath, $tar.Source) -ExecutablePath $script:NodeExe -TimeoutMs 150000 -CooperativeStop
+            return [pscustomobject]@{
+                ExitCode = $result.ExitCode
+                Failed = $result.ExitCode -ne 0
+                Combined = @($probe.StdErr, $result.StdErr, $result.StdOut)
+            }
+        } finally {
+            if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+            if ([IO.File]::Exists($configurationOutputPath)) { [IO.File]::Delete($configurationOutputPath) }
+            if ($ownsRuntime -and [IO.File]::Exists($runtimePath)) { [IO.File]::Delete($runtimePath) }
+        }
+    } catch {
+        return [pscustomobject]@{ ExitCode = 1; Failed = $true; Combined = @("OpenCode WIQD skill setup failed: $($_.Exception.Message)") }
+    }
+}
+# opencode-skills:end
 
 
 function Get-SafeRegistryLabel {
@@ -1677,7 +2280,6 @@ function Get-WiqdTarballMetadata {
 
 function Get-TargetVersion {
     param([string]$Version, [string]$Package)
-    if (-not $script:InstallerVersionExplicit) { return $script:WiqdVersion }
     $requested = ($Version -replace '^v', '')
     if ($requested -eq 'dev') { $requested = 'alpha' }
     if ($requested -match '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { return $requested }
@@ -1688,7 +2290,7 @@ function Get-TargetVersion {
         try { $result = Invoke-Native { & $script:NpmExe view "$Package@$requested" version --json --loglevel=error } }
         finally { Pop-Location }
         if ($result.Failed) { throw "Unable to resolve npm version or channel '$requested'. Check your registry and retry." }
-        $resolved = ($result.StdOut -join "`n") | ConvertFrom-Json
+        $resolved = ($result.StdOut -join "`n") | ConvertFrom-Json -NoEnumerate
         if ($resolved -isnot [string] -or $resolved -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw "npm version or channel '$requested' did not resolve to one concrete version." }
         if ($requested -eq 'alpha' -and $resolved -notmatch '^\d+\.\d+\.\d+-alpha\.') { throw "npm alpha channel points to non-alpha version '$resolved'." }
         return $resolved
@@ -1721,6 +2323,7 @@ function Remove-WiqdPowerShellShim {
 function Write-WiqdQuickstart {
     $copilotPresent = Test-CommandExists 'copilot'
     $claudePresent = Test-CommandExists 'claude'
+    $opencodePresent = Test-CommandExists 'opencode'
     $pluginReady = $script:PluginInstallSucceeded -and -not $script:PluginInstallFailed -and -not $script:PluginInstallCancelled -and -not $script:PluginInstallSkipped
     Write-Host " Quick Start:" -ForegroundColor Cyan
     Write-Host "   wiqd plugin create --name my-plugin            Create a new plugin" -ForegroundColor White
@@ -1729,7 +2332,7 @@ function Write-WiqdQuickstart {
     Write-Host "   wiqd plugin provision --env local              Provision to your tenant (local env)" -ForegroundColor White
     Write-Host ""
     foreach ($notice in $script:PluginNotices) { Write-Host $notice -ForegroundColor Yellow }
-    if ($pluginReady -and ($copilotPresent -or $claudePresent)) {
+    if ($pluginReady -and ($copilotPresent -or $claudePresent -or $opencodePresent)) {
         Write-Host " Start a new host session to use the WIQD plugin." -ForegroundColor Cyan
         if ($copilotPresent) {
             Write-Host " Or with Copilot CLI (interactive mode):" -ForegroundColor Cyan
@@ -1737,25 +2340,34 @@ function Write-WiqdQuickstart {
             Write-Host "   copilot -i `"validate my plugin`"" -ForegroundColor White
             Write-Host "   copilot -i `"provision my plugin in the local environment`"" -ForegroundColor White
             Write-Host ""
-        } else {
+        } elseif ($claudePresent) {
             Write-Host " Open Claude Code to use the WIQD plugin." -ForegroundColor Cyan
             Write-Host ""
         }
-    } elseif (-not $script:PluginInstallCancelled) {
-        if (-not $copilotPresent -and -not $claudePresent) {
-            Write-Host " First install Copilot CLI or Claude Code." -ForegroundColor Cyan
+        if ($opencodePresent) {
+            Write-Host " OpenCode: start a new session and use @wiqd to load the public skill." -ForegroundColor Cyan
+            Write-Host ""
         }
-        Write-Host " Manual plugin setup (choose the host needing setup):" -ForegroundColor Cyan
-        Write-Host " Resolve any reported errors or source conflicts first." -ForegroundColor Yellow
-        Write-Host " Copilot (Awesome Copilot):" -ForegroundColor Cyan
-        Write-Host "   copilot plugin install wiqd@awesome-copilot" -ForegroundColor White
-        Write-Host " Copilot alternative:" -ForegroundColor Cyan
-        Write-Host "   copilot plugin marketplace add microsoft/wiqd" -ForegroundColor White
-        Write-Host "   copilot plugin install wiqd@wiqd" -ForegroundColor White
-        Write-Host " Claude Code:" -ForegroundColor Cyan
-        Write-Host "   claude plugin marketplace add microsoft/wiqd" -ForegroundColor White
-        Write-Host "   claude plugin install wiqd@wiqd" -ForegroundColor White
-        Write-Host ""
+    } elseif (-not $script:PluginInstallCancelled) {
+        if ($opencodePresent) {
+            Write-Host " OpenCode: resolve the reported cause, then rerun this installer without -SkipPlugin." -ForegroundColor Cyan
+        }
+        if ($copilotPresent -or $claudePresent -or -not $opencodePresent) {
+            if (-not $copilotPresent -and -not $claudePresent -and -not $opencodePresent) {
+                Write-Host " First install Copilot CLI, Claude Code, or OpenCode." -ForegroundColor Cyan
+            }
+            Write-Host " Manual plugin setup (choose the host needing setup):" -ForegroundColor Cyan
+            Write-Host " Resolve any reported errors or source conflicts first." -ForegroundColor Yellow
+            Write-Host " Copilot (Awesome Copilot):" -ForegroundColor Cyan
+            Write-Host "   copilot plugin install wiqd@awesome-copilot" -ForegroundColor White
+            Write-Host " Copilot alternative:" -ForegroundColor Cyan
+            Write-Host "   copilot plugin marketplace add microsoft/wiqd" -ForegroundColor White
+            Write-Host "   copilot plugin install wiqd@wiqd" -ForegroundColor White
+            Write-Host " Claude Code:" -ForegroundColor Cyan
+            Write-Host "   claude plugin marketplace add microsoft/wiqd" -ForegroundColor White
+            Write-Host "   claude plugin install wiqd@wiqd" -ForegroundColor White
+            Write-Host ""
+        }
     }
     Write-Host " Documentation:" -ForegroundColor Cyan
     Write-Host "   https://aka.ms/wiqd/docs" -ForegroundColor White
@@ -2001,32 +2613,93 @@ Show-WiqdBanner
 # the hidden --installer-stamp flag. On upgrade, when the current EULA version
 # is already accepted, we skip the prompt entirely.
 
+function Read-WiqdUpdateEulaResponse {
+    param([string]$TargetVersion)
+    if ($script:ForceNonInteractive -or $env:CI -or $env:WIQD_INSTALLER_NON_INTERACTIVE -or
+        $TargetVersion -cne $script:WiqdVersion -or
+        $script:UpdateEulaStdio -cnotmatch '^[0-9a-f]{32}$' -or
+        -not [Console]::IsInputRedirected -or -not [Console]::IsOutputRedirected) {
+        return 'non-interactive'
+    }
+
+    $nonce = $script:UpdateEulaStdio
+    try {
+        $request = @{
+            release = $TargetVersion
+            id = $script:WiqdEulaId
+            version = $script:WiqdEulaVersion
+            url = 'https://aka.ms/wiqd/eula'
+        } | ConvertTo-Json -Compress
+        [Console]::Out.WriteLine("WIQD_EULA_REQUEST $nonce $request")
+        [Console]::Out.Flush()
+        $reply = [Console]::ReadLine()
+        if ($reply -ceq "$nonce accept") { return 'accepted' }
+        if ($reply -ceq "$nonce decline") { return 'declined' }
+        return 'non-interactive'
+    } catch [IO.IOException] {
+        Write-Warn "Could not obtain EULA consent from wiqd update."
+        return 'non-interactive'
+    }
+}
+
+function Test-WiqdInstallerEulaMatch {
+    param([string]$ExpectedRelease)
+    try {
+        $result = Invoke-WiqdInstalled -Arguments @('eula', 'status', '--json')
+        $status = ($result.StdOut -join "`n") | ConvertFrom-Json -NoEnumerate
+        if ($status -is [array] -or $status -isnot [pscustomobject]) { throw 'Invalid EULA status envelope.' }
+        $report = $null
+        if ($result.ExitCode -eq 0 -and $status.status -is [string] -and $status.status -ceq 'success') {
+            $report = $status.data
+        } elseif ($result.ExitCode -eq 2 -and $status.status -is [string] -and $status.status -ceq 'error' -and
+            $status.error -isnot [array] -and $status.error.data.tools -is [array] -and
+            $status.exitCode -eq 2 -and $status.error.code -ceq 'EULA_STATUS_BINARY_UNRESOLVED' -and
+            @($status.error.data.tools | Where-Object state -eq 'binary-unresolved').Count -gt 0) {
+            $report = $status.error.data
+        }
+        if ($report -is [array] -or $report -isnot [pscustomobject]) { throw 'Invalid EULA status report.' }
+        $row = $report.wiqd
+        if ($row -isnot [array] -and $row -is [pscustomobject] -and $row.tool -ceq 'wiqd' -and $row.state -cin @('accepted', 'unaccepted') -and
+            $row.id -is [string] -and $row.version -is [string] -and
+            $row.id -ceq $script:WiqdEulaId -and $row.version -ceq $script:WiqdEulaVersion -and
+            (-not $ExpectedRelease -or ($row.cliVersion -is [string] -and $row.cliVersion -ceq $ExpectedRelease))) {
+            return $true
+        }
+    } catch {
+        # Unverifiable target terms cannot authorize a consent write.
+    }
+    Write-Warn "Installed CLI terms differ from the installer or could not be verified; acceptance was not recorded."
+    Write-Hint "Run 'wiqd eula accept wiqd' to review and accept the installed CLI's terms."
+    return $false
+}
+
 function Read-EulaAcceptance {
     param([string]$TargetVersion)
+    # Registry replication can lag the installer; release versions are not terms versions.
+    $canReuseInstallerTerms = -not $Tarball -or $TargetVersion -ceq $script:WiqdVersion
     # A different installed CLI may already have accepted this release's terms.
     if (Get-Command wiqd -ErrorAction SilentlyContinue) {
         try {
-            $r = Invoke-WiqdProbe { & wiqd eula status --json }
-            $statusJson = $r.Stdout -join "`n" | ConvertFrom-Json
-            $report = $null
-            if ($r.ExitCode -eq 0 -and $statusJson.status -eq 'success') {
-                $report = $statusJson.data
-            } elseif ($r.ExitCode -eq 2 -and $statusJson.status -eq 'error' -and
+            $statusProbe = Invoke-WiqdProbe { & wiqd eula status --json }
+            $statusJson = $statusProbe.StdOut -join "`n" | ConvertFrom-Json
+            $wiqdRow = $null
+            if ($statusProbe.ExitCode -eq 0 -and $statusJson.status -eq 'success') {
+                $wiqdRow = $statusJson.data.wiqd
+            } elseif ($statusProbe.ExitCode -eq 2 -and $statusJson.status -eq 'error' -and
                 $statusJson.exitCode -eq 2 -and $statusJson.error.code -eq 'EULA_STATUS_BINARY_UNRESOLVED' -and
                 @($statusJson.error.data.tools | Where-Object state -eq 'binary-unresolved').Count -gt 0) {
-                $report = $statusJson.error.data
+                $wiqdRow = $statusJson.error.data.wiqd
             }
-            if ($report) {
-                $wiqdRow = $report.wiqd
+            if ($wiqdRow) {
                 if ($wiqdRow -and $wiqdRow.tool -eq 'wiqd' -and $wiqdRow.state -eq 'accepted' -and
-                    $TargetVersion -ceq $script:WiqdVersion -and
+                    $canReuseInstallerTerms -and
                     $wiqdRow.id -is [string] -and $wiqdRow.version -is [string] -and
                     $wiqdRow.id -ceq $script:WiqdEulaId -and
                     $wiqdRow.version -ceq $script:WiqdEulaVersion) {
                     return 'already-accepted'
                 }
                 if ($wiqdRow -and $wiqdRow.tool -ceq 'wiqd' -and $wiqdRow.state -ceq 'accepted' -and
-                    $TargetVersion -ceq $script:WiqdVersion -and
+                    $canReuseInstallerTerms -and
                     $script:WiqdEulaId -ceq 'wiqd' -and $script:WiqdEulaVersion -ceq '2' -and
                     -not (@($wiqdRow.PSObject.Properties.Name) | Where-Object { $_ -in @('id', 'version', 'cliVersion') })) {
                     # Only these historical stable tags are verified to share the current terms.
@@ -2040,6 +2713,10 @@ function Read-EulaAcceptance {
         } catch {
             # wiqd not functional or too old — fall through to prompt.
         }
+    }
+
+    if ($script:UpdateEulaStdio) {
+        return Read-WiqdUpdateEulaResponse -TargetVersion $TargetVersion
     }
 
     if (-not (Test-IsInstallerInteractive)) {
@@ -2135,6 +2812,10 @@ if ($Tarball) {
 $eulaChoice = Read-EulaAcceptance -TargetVersion $targetVersion
 if ($eulaChoice -eq 'declined' -or $eulaChoice -eq 'non-interactive') {
     Write-Warn "Cannot proceed without EULA acceptance for the selected candidate. Nothing was installed."
+    if ($script:UpdateEulaStdio) {
+        if ($eulaChoice -eq 'declined') { return 130 }
+        return 10
+    }
     return 1
 }
 $currentVersion = Get-NpmGlobalPackageVersion $WiqdPackage
@@ -2219,16 +2900,23 @@ if (-not (Show-DependencyStatus)) {
     return 1
 }
 
-# Persist EULA acceptance now that the wiqd CLI is verified on PATH — BEFORE the
-# host-integration steps (VS Code, plugin) that themselves invoke EULA-gated
-# wiqd commands. The human already accepted at the installer's own interactive
-# prompt; this only records the version-stamped acceptance so those steps run
-# un-gated. Non-fatal: the user can still run `wiqd eula accept wiqd` manually.
+# Stamp only the reviewed terms, before invoking EULA-gated host integrations.
+$eulaNotSaved = $false
 if ($eulaChoice -eq 'accepted') {
-    try {
-        Invoke-WiqdInstalled -Arguments @('eula', 'accept', 'wiqd', '--installer-stamp') | Out-Null
-    } catch {
-        # Non-fatal: the user can still run `wiqd eula accept wiqd` manually.
+    $expectedEulaRelease = if ($script:UpdateEulaStdio) { $targetVersion } else { '' }
+    if (Test-WiqdInstallerEulaMatch -ExpectedRelease $expectedEulaRelease) {
+        try {
+            $stamp = Invoke-WiqdInstalled -Arguments @('eula', 'accept', 'wiqd', '--installer-stamp')
+            $eulaNotSaved = $stamp.Failed
+        } catch {
+            $eulaNotSaved = $true
+        }
+        if ($eulaNotSaved) {
+            Write-Warn "Could not save WIQD EULA acceptance."
+            Write-Hint "Run 'wiqd eula accept wiqd' to review and accept the installed CLI's terms."
+        }
+    } else {
+        $eulaNotSaved = $true
     }
 }
 
@@ -2348,27 +3036,25 @@ if (-not $SkipPlugin) {
     Write-Step $pluginStepNum $totalSteps "Installing wiqd plugin..."
 
     if ($installSuccess) {
-        # We NEVER install a plugin host. Installing a third-party agent CLI
-        # (Copilot CLI / Claude Code) without consent is out of scope for the
-        # wiqd install — the host is the plugin host, not a wiqd dependency.
-        # Detect which supported host(s) are already on PATH. The shared
-        # The embedded installer helper inventories every
-        # host, proves and migrates WIQD's legacy local marketplace, rejects
-        # unsafe local state, and installs the selected remote profile.
-        # Keeping that logic in one handler gives PowerShell, Bash, and update
-        # identical safety checks. If neither host is present, skip gracefully.
+        # Hosts are prerequisites, not WIQD dependencies. Marketplace hosts and
+        # OpenCode's skill discovery use separate documented integration paths.
         $pluginHosts = @()
         if (Test-CommandExists 'copilot') { $pluginHosts += 'copilot' }
         if (Test-CommandExists 'claude') { $pluginHosts += 'claude' }
+        if ($null -ne (Get-Command opencode -CommandType Application -ErrorAction SilentlyContinue)) { $pluginHosts += 'opencode' }
 
         if ($pluginHosts.Count -eq 0) {
-            Write-Info "No Copilot CLI or Claude Code detected — skipping plugin install."
+            Write-Info "No Copilot CLI, Claude Code, or OpenCode detected — skipping host integration."
             Write-Hint "Install one, then rerun this same WIQD installer."
         } else {
             foreach ($pluginHost in $pluginHosts) {
                 try {
                     $pluginInstallArgs = @('install', '--cli', $pluginHost)
-                        $pluginResult = Invoke-WiqdPluginHelper -Arguments $pluginInstallArgs
+                        if ($pluginHost -eq 'opencode') {
+                            $pluginResult = Invoke-WiqdOpenCodeInstall
+                        } else {
+                            $pluginResult = Invoke-WiqdPluginHelper -Arguments $pluginInstallArgs
+                        }
                     $pluginOutput = $pluginResult.Combined
                     $pluginExitCode = $pluginResult.ExitCode
                     $script:PluginNotices += @($pluginOutput | Where-Object { $_ -match 'duplicate active plugins may coexist' })
@@ -2480,9 +3166,11 @@ if ($script:PluginInstallFailed) {
     Write-Warn "Setup warning: plugin"
 }
 if ($script:PluginInstallFailed -or $script:VSCodeInstallFailed) {
+    if ($script:UpdateEulaStdio -and $eulaNotSaved) { return 12 }
     return 3
 }
 
+if ($script:UpdateEulaStdio -and $eulaNotSaved) { return 11 }
 return 0
 }
 

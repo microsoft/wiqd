@@ -108,6 +108,64 @@ active provider accepts the input, the command fails before any provider runs.
 The selected provider still owns external-browser sign-in, identity and tenant
 verification, final confirmation, and secure persistence.
 
+### Select a Microsoft 365 test tenant
+
+The Microsoft 365 (wiqd core) provider also accepts `--tenant`:
+
+```bash
+wiqd auth login --interactive --tenant d795438c-7449-40e1-a515-a6a01862a861
+```
+
+Replace the example GUID with your test directory's tenant ID. Select your normal
+work account in the sign-in dialog; if it is a guest in the test directory, you
+do not need a separate guest password. The account must already have access to
+that directory. Core requests and verifies the selected tenant before reporting
+success, then retains it for later core status and lifecycle operations, including
+after restarting the CLI. An explicit `--tenant` also selects this fresh login
+path when `--interactive` is omitted.
+
+If the acquired identity does not establish the requested tenant, core reports a
+failure instead of accepting another directory. Check the tenant GUID and account's
+membership, then retry with an account that can access that directory. To select a
+different directory later, repeat login with that directory's GUID.
+
+Core saves the selected account, tenant and login backend together. If that
+selection cannot be saved, login fails and the previous selection remains in
+effect; check write access to `~/.wiqd/account/` before retrying. Cancelling while
+the selection is still being prepared does not switch the saved session.
+
+An ordinary login without `--tenant` retains any previously selected core tenant,
+even if you choose another account. That login does not prove the new account can
+use the retained directory; later token acquisition can fail there. Specify the
+new account's intended tenant explicitly, or run `wiqd auth logout` before signing
+in without a tenant pin. This does not change valid guest-account selections.
+Do not overlap tenant switches or sign-ins across independent flows or CLI
+processes: selection writes are atomic but not coordinated, so an older tenant
+update can restore its previously captured account/backend tuple.
+
+If status or login reports an unreadable or invalid session selection cache, run
+`wiqd auth logout` and sign in again. Explicit logout clears local tokens and
+attempts to replace unreadable or corrupt selection metadata without reusing stale
+legacy fields. A known in-memory account is removed through its active backend;
+backend removal failure does not stop the local cache-reset attempt. Logout does
+not remove an unidentified OS broker account or revoke issued tokens. If logout
+reports incomplete cleanup, account/token removal may already have occurred but
+the saved selection may remain. Fix write access to `~/.wiqd/account/` and retry
+logout; do not treat that failure as a completed sign-out.
+
+Login still visits all active providers. Marketplace also receives the selector
+when active, and may reject it if it conflicts with the project's saved seller
+binding. Other providers do not automatically change tenants. Core success does
+not prove Partner Center enrollment, consent, licenses or publishing permissions.
+`wiqd auth status` labels such as `tenant-1` are anonymized comparisons within one
+report, not the GUID to pass to `--tenant`.
+
+Pipeline password mode honors the selector only within the current process;
+refresh-token mode requires it to match the configured tenant. Neither mode
+creates a persistent developer session. See [CI/CD Authentication](/getting-started/ci-cd-authentication/).
+
+### Marketplace tenant assertions
+
 When a valid `partner-center.json` already exists, `--tenant` is an assertion,
 not an override: a matching tenant follows the existing cache-first flow, while
 a different tenant fails before secure-store or network access. During
@@ -142,7 +200,7 @@ noninteractive mechanism and then capture `wiqd auth status --json`.
 ### Other ways `wiqd auth login` can exit with code `2`
 
 Exit `2` always means "the command could not even attempt a sign-in", never "a
-provider rejected you". Besides the terminal requirement above, two
+provider rejected you". Besides the terminal requirement above, these
 configuration problems produce it:
 
 | Error code                  | Meaning                                                                                                | Fix                                                                                                                    |
@@ -152,7 +210,7 @@ configuration problems produce it:
 | `AUTH_LOGIN_NO_PROVIDERS`   | No installed, activated extension contributes an auth provider, so there was nothing to sign in to.    | Run `wiqd ext list` to see what is installed, then activate a provider-contributing extension with `wiqd ext add <id>`. |
 | `selected_backend_missing`  | A backend-selector feature flag names a backend that no activated extension provides — it may be installed but not activated, or not installed at all. | Reset the flag (`wiqd config flags reset <flag>`) or activate the selected backend with `wiqd ext add <id>`.            |
 
-Both are reported by `wiqd auth login` with the same exit code and a stable
+These are reported by `wiqd auth login` with the same exit code and a stable
 error code. `selected_backend_missing` in particular is reported **identically**
 by `wiqd auth login`, `wiqd auth status`, and `wiqd auth logout`, so that
 misconfiguration never looks like a success in one command and an error in
@@ -194,6 +252,14 @@ every service or permission. The separate pipeline authentication modes retain
 their documented behavior in [CI/CD Authentication](/getting-started/ci-cd-authentication/).
 
 ### Check tenant consistency
+
+For personal Cowork connector installation, run `wiqd auth compare-cowork`
+(or add `--json`). It checks the current Core developer session against the active
+Cowork profile and reports **match**, **mismatch**, or **unknown**, with a reason.
+It never uploads, opens a login prompt or prints either identity. Missing or
+unsupported identity metadata is **unknown**, not a tenant mismatch. Check
+`data.result`, not just the exit code. This does not change `wiqd auth status`
+or make its per-report labels comparable to an external tenant ID.
 
 Being signed in does not mean that every tool uses the same Microsoft 365
 tenant. An agent deployed in a customer tenant may not appear when another
@@ -260,7 +326,7 @@ provider states.
 
 ## Brokered authentication
 
-Extension auth providers use brokered authentication via MSAL (Microsoft Authentication Library) when available. Core Microsoft 365 and private Marketplace authentication use WAM on Windows. macOS and Linux currently use the system browser; macOS native broker activation is temporarily disabled until the shared app registration includes its broker redirect URI. Browser authentication may be rejected when your organization requires Token Protection.
+Extension auth providers use brokered authentication via MSAL (Microsoft Authentication Library) when available. Core Microsoft 365 authentication uses WAM on Windows and the Microsoft Enterprise SSO plug-in supplied by Company Portal on macOS. If the broker is unsupported, disabled, unavailable, or fails before interaction begins, WIQD falls back to system-browser authentication. Linux uses the system browser. Browser authentication may be rejected when your organization requires Token Protection.
 
 :::note
 If brokered authentication causes issues, you can disable it with `wiqd config set disableBrokeredAuth=true`. Providers that honor this setting use the system browser for their next interactive sign-in.

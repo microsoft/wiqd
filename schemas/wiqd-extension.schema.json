@@ -667,8 +667,16 @@
           "description": "When true, this arg is registered as a commander POSITIONAL argument (`wiqd agent review gate <name>`) instead of a `--flag`. The builder uses commander's optional `[name]` form and leaves `required: true` enforcement to ManifestExecutor, so parent command args never block child subcommand dispatch and `defaultFrom` can populate values before the final required check. The parsed value threads into the executor's expression/argMap context under the bare arg `name` (no leading `--`), so a positional and a flag are interchangeable from the manifest's `argMap`/`bindArgs` point of view. Defaults to `false` (flag behavior)."
         },
         "repeatable": {
-          "type": "boolean",
-          "description": "Collect repeated string flags as an ordered array, consuming one value per occurrence."
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "const": "list"
+            }
+          ],
+          "description": "Collect strings as an ordered array: true consumes one value per flag; 'list' consumes successive values."
         },
         "discover": {
           "type": "string",
@@ -718,7 +726,7 @@
           "if": {
             "properties": {
               "repeatable": {
-                "const": true
+                "enum": [true, "list"]
               }
             },
             "required": ["repeatable"]

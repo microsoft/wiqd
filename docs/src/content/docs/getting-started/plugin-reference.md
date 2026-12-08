@@ -29,20 +29,22 @@ structural files and the root app manifest.
 | `ai-plugin.json`              | An API-plugin manifest, at the package root — present only when a composed agent brings API-plugin `actions[]` |
 | `apiSpecificationFile/`       | The OpenAPI spec(s) backing those API-plugin actions                   |
 
-**A key divergence from hand-authoring:** `wiqd plugin create` pins the manifest to
-`manifestVersion: "1.29"` — a numbered, GA Teams schema — rather than hand-editing `1.28` or
-`devPreview`. That version choice has a real behavioral consequence for connectors: at **1.29**,
-`agentConnectors[]` entries are **URL-only** and `mcpToolDescription` becomes optional; at **1.28**,
-`mcpToolDescription` is required, and if its referenced file isn't included in the upload ZIP the
-upload fails with an HTTP 400. Authoring against wiqd's pinned 1.29 schema sidesteps that *schema*
-failure — but not the platform one: Cowork requires `mcpToolDescription` regardless of what 1.29
-permits, so a URL-only connector still fails to verify in the product. Supply one.
+**A key divergence from hand-authoring:** `wiqd plugin create` uses the numbered, GA Teams
+`manifestVersion` and `$schema` from the bundled toolchain (currently 1.31) rather than
+hand-editing `1.28` or `devPreview`. That version choice has a real behavioral consequence for
+connectors: from **1.29**, `agentConnectors[]` entries are **URL-only** and `mcpToolDescription`
+becomes optional; at **1.28**, `mcpToolDescription` is required, and if its referenced file isn't
+included in the upload ZIP the upload fails with an HTTP 400. Authoring against a 1.29+ schema
+sidesteps that *schema* failure — but not the platform one: Cowork requires `mcpToolDescription`
+regardless of what 1.29 permits, so a URL-only connector still fails to verify in the product.
+Supply one.
 
-The numbered 1.29 pin remains the default. `wiqd plugin add connector --dev-preview` is an
-explicit exception for referencing an existing OpenAPI custom connector or inferring remote MCP
-`ConnectionVault` authorization: it updates both `manifestVersion` and `$schema` to the canonical
-devPreview values. wiqd does not assume a tentative numbered manifest version supports either
-preview capability. Explicit OAuth/API-key and anonymous remote MCP behavior is unchanged.
+The numbered default remains. `wiqd plugin add connector --dev-preview` is the explicit exception:
+it updates both `manifestVersion` and `$schema` to the canonical devPreview values. It is required
+for an existing OpenAPI custom connector, because the published 1.31 schema does not define
+`openApiConnector`. Remote MCP `ConnectionVault` is part of the 1.31 schema, so it needs
+`--dev-preview` only on an older numbered project. Explicit OAuth/API-key and anonymous remote MCP
+behavior is unchanged.
 
 ## SKILL.md frontmatter rules
 
@@ -95,6 +97,11 @@ For a skill registered in the root Teams manifest's `agentSkills[]`, Microsoft 3
 allows at most **20 companion files** per skill, **5 MB** per companion file, and **10 MB** total
 across all companions. `SKILL.md` is mandatory and does not count as one of the 20 companion
 files. Every other descendant file counts regardless of its directory name.
+
+[`wiqd plugin package --offline`](/cli/plugin-package/#offline-cowork-skill-limits) warns, without
+failing, when a root-registered skill exceeds these limits; it reads MB as 1,000,000 bytes.
+Normal packaging and `wiqd plugin validate --mode source` do not check them, and the service
+remains authoritative at upload.
 
 Every companion-file path must additionally be:
 
@@ -249,9 +256,8 @@ instance, OAuth registration id, OpenAPI file, or operation list. The platform r
 endpoint and OpenAPI description at runtime. URL, tool-description, and MCP `--auth-type` inputs
 are rejected on this path.
 
-This shape is currently **devPreview-only**. A fresh 1.29 project must use `--dev-preview`, which
-updates both app-manifest version fields explicitly. A numbered version such as 1.30 or a tentative
-future version is not treated as support without a confirmed platform contract. The same explicit
+This shape is currently **devPreview-only**. A numbered project, including 1.31, must use
+`--dev-preview`, which updates both app-manifest version fields explicitly. The same explicit
 opt-in can repair those fields for an identical existing connector without duplicating it; the
 command reports a manifest update, while a later unchanged invocation is a no-op. Package
 validation is the relevant check; source validation does not inspect root connectors. The
@@ -269,7 +275,7 @@ representation for the `ConnectionVault` logical reference.
 A remote MCP connector can declare these authentication types (API plugins have a separate contract):
 
 - **`None`** — no authentication.
-- **`ConnectionVault`** — an existing connector reference, inferred when `--auth-reference-id` is supplied without `--auth-type`. **DevPreview-only:** use an already canonical preview manifest or opt in with `--dev-preview`. The command writes the supplied URL and reference; it does not create or look up the connector.
+- **`ConnectionVault`** — an existing connector reference, inferred when `--auth-reference-id` is supplied without `--auth-type`. Requires manifest **1.31 or later** with its matching `$schema`, or `devPreview`; an older numbered project must update to 1.31 or use `--dev-preview`. The command writes the supplied URL and reference; it does not create or look up the connector.
 - **`OAuthPluginVault`** — OAuth, with tokens managed by the plugin vault.
 - **`ApiKeyPluginVault`** — API-key authentication, with the key managed by the plugin vault. Note
   that API-key auth is **not yet available in Cowork** — use OAuth or Dynamic Client Registration
@@ -302,16 +308,16 @@ To reference an existing remote MCP connector without registering another creden
 ```bash
 wiqd plugin add connector --kind remote-mcp --name "Contoso MCP" \
   --description "Existing Contoso connector" --url "https://contoso.example.com/mcp" \
-  --auth-reference-id "shared_contoso" --dev-preview
+  --auth-reference-id "shared_contoso"
 ```
 
 This writes `remoteMcpServer.authorization` with `type: "ConnectionVault"` and
-`referenceId: "shared_contoso"`. `--dev-preview` explicitly updates both `manifestVersion` and
-`$schema` to canonical DevPreview values. Without it, numbered or inconsistent manifests fail
-before any writes; an already canonical DevPreview manifest needs no flag. An identical re-add
-is unchanged, while explicit opt-in can repair noncanonical version/schema fields without
-duplicating the connector. This uses the published DevPreview schema and does not establish
-live schema deployment, runtime acceptance, or packaging readiness.
+`referenceId: "shared_contoso"`. A 1.31+ or devPreview manifest keeps both version fields
+unchanged. An older numbered or inconsistent manifest fails before any writes: update
+`manifestVersion` and `$schema` to 1.31 or later, or add `--dev-preview` to move both to
+devPreview. An identical re-add is unchanged, while `--dev-preview` can repair noncanonical
+version/schema fields without duplicating the connector. The schema defines this shape but does
+not establish live schema deployment, runtime acceptance, or packaging readiness.
 Open Plugin export refuses remote MCP `ConnectionVault` because the pinned exporter would
 otherwise lose its reference. Explicit OAuth/API-key and anonymous connectors retain their
 existing numbered-schema and export behavior.
@@ -440,7 +446,7 @@ equivalent:
 | Package (zip with Compress-Archive)   | **Covered, different mechanism** — `wiqd plugin package` replaces hand-zipping                          |
 | Test / sideload                       | **Covered, different mechanism** — `wiqd plugin provision` + `wiqd plugin share` replace raw `atk install` sideloading |
 | Publish to tenant                     | **Covered** — [Build a Plugin → Publishing paths](/getting-started/build-a-plugin/#publishing-paths)                    |
-| Publish a standalone plugin to the public store | Use Partner Center's portal; this plugin lifecycle does not submit it. Declarative-agent packages use the separate [direct publishing flow](/getting-started/publish-partner-center/). Certification remains external. |
+| Publish a standalone plugin to the public store | Use Partner Center's portal; this plugin lifecycle does not submit it. Plugins that contain a declarative agent use the separate [direct publishing flow](/getting-started/publish-partner-center/). Certification remains external. |
 | Test connector via dev tunnels         | **Out of scope for wiqd** — wiqd does not manage dev tunnels; expose your MCP server yourself and pass its public `https://` URL to `wiqd plugin add connector` |
 | Packaging patterns                    | **Covered** — [Package anatomy](#package-anatomy)                                                       |
 | Skill best practices                  | **Covered** — [Skill-authoring best practices](#skill-authoring-best-practices)                          |
