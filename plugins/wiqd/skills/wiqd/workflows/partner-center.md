@@ -178,6 +178,9 @@ publishing, sideloading, or ordinary audience/ring sharing.
 
 ## Direct publishing
 
+If the current session is sandboxed, direct submission and asset uploads need HTTPS
+access to `ingestion-mcp.marketplace-ingestion.mp.microsoft.com`.
+
 Before choosing this path, inspect the installed command help using ordinary
 CLI discovery. If `publish pc` is absent because Marketplace is disabled,
 removed, or unavailable, explain that limitation and continue with the portal
@@ -198,6 +201,7 @@ After Steps 0-2 have validated the exact final ZIP:
      separately and confirm the exact binding destination. Sign in with the home
      work account, targeting the seller tenant, never a guest object as a separate
      password-bearing account. No embedded sign-in or borrowed credentials.
+     Never run interactive login from a redirected agent tool.
    - **Trusted CI/CD flow:** follow `workflows/agent-ci-cd.md`. A human first
      establishes and reviews `partner-center.json` and bootstraps
      `M365_REFRESH_TOKEN` locally. The job supplies exact `CI_ENABLED=true`,
@@ -205,7 +209,28 @@ After Steps 0-2 have validated the exact final ZIP:
      interactive login, read protected developer storage, or copy a developer
      cache. Username/password, service-principal and workload-identity modes do
      not authenticate direct Partner Center publishing.
-3. Initialize the verified binding, then collect the partner's explicit listing
+3. Before plain initialization or collecting listing details, inspect the exact
+   saved listing handoff already supplied in this conversation/project:
+   `validation.inputPaths.listing` and `validation.outputDir`, or an explicitly
+   supplied collection directory containing `listing.json`. Never pick the newest
+   directory or search unrelated runs. Compare available `listing.package`
+   app ID/version/hash with the selected agent and package evidence. If the
+   directory or identity is ambiguous, ask the partner to select/confirm it;
+   do not claim a match that cannot be established.
+   When identified, run
+   `wiqd publish pc init --path "<project>" --validation-folder "<exact-listing-directory>" --json --skill wiqd --workflow partner-center`.
+   Read `data.result.import`: explain reused, preserved, conflicting, unsupported
+   and unresolved fields. Say, when supported by that result, **"I found the
+   listing you already supplied. I'll reuse its descriptions, links and images.
+   I only need these missing publishing details."** Ask only about missing,
+   conflicting or incompatible information, not already compatible descriptions,
+   links, images, purchase answers or industries. Never overwrite saved values,
+   even apparent placeholders, without separate publisher direction.
+   Import failure is a blocker: explain it and correct the selected source,
+   rather than silently transcribing around it. Without a saved listing, use
+   ordinary `pc init` and the existing collection flow.
+   Import is local conversion, not validation PASS, agreement acceptance or
+   submission permission. Complete the remaining explicit publishing
    choices in `partner-center.json`: language, title/description/short summary,
    categories, privacy/support URLs, standard Microsoft or custom terms, a custom
    terms URL only for custom terms, release notes, availability at least 24 hours

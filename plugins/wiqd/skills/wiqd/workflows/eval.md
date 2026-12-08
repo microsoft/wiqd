@@ -5,9 +5,9 @@ description: >
   and generate, run, analyze and safeguard Agent suites using the PRA framework.
   Owns Agent changes to evals/evals.json and
   enforces suite integrity against deletions, evaluator removals, and threshold weakening.
-trigger-summary: 'evaluate, test, run evals, check agent, generate evals, analyze results, compare runs'
+trigger-summary: 'evaluate agent behavior, test answers, run evals, generate evals, analyze results, compare runs'
 triggers: >
-  evaluate my agent, test my agent, run my evals, run my tests, check my agent,
+  evaluate my agent, test my agent, run my evals, run my tests,
   is my agent correct, my agent isn't working, generate evals, propose eval updates,
   analyze eval results, modify evals, edit evals, weaken evals, delete evals
 routing-label: 'Eval tasks'
@@ -38,6 +38,8 @@ Generate, run, and analyze evaluation suites for M365 Copilot Declarative Agents
 
 ## First Response
 
+If the user simply asks to check the current agent, including “帮我检查一下这个 agent”, use `workflows/validation.md` in Source mode before any dataset discovery. Start Eval only when the request is about testing behavior, generating or running evals, or analyzing results.
+
 First resolve **Agent versus Plugin** from explicit user intent or minimal root
 package discovery:
 
@@ -66,7 +68,7 @@ in the explanation. Dataset selection and approval to write are separate steps.
 
 - User says "Evaluate my agent" or "Test my agent"
 - User says "Run my evals" or "Run my tests"
-- User says "Check my agent" or "Is my agent correct"
+- User asks whether the agent gives correct answers
 - User says "My agent isn't working right" or "Why is my agent failing"
 - User says "Generate evals" or "Propose updates to my evals"
 - User says "Analyze my eval results"

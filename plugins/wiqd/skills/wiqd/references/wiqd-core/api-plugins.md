@@ -787,6 +787,16 @@ For API key-protected APIs:
 
 > **Note:** The `reference_id` is obtained when configuring authentication in the Microsoft 365 admin center or through the wiqd CLI during provisioning.
 
+The OpenAPI document's `securitySchemes` entry decides how Microsoft 365 Copilot sends the key. [Microsoft Learn](https://learn.microsoft.com/en-us/plugins/plugin-authentication-api-key) documents three transports:
+
+| API expects the key as        | OpenAPI security scheme                                   | `wiqd agent add auth`                                            |
+| ----------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------- |
+| `Authorization: Bearer <key>` | `type: http`, `scheme: bearer`                            | `--auth-type bearer-token`                                       |
+| A custom header               | `type: apiKey`, `in: header`, `name: X-API-KEY` (example) | `--auth-type api-key --api-key-in header --api-key-name <name>`  |
+| A query parameter             | `type: apiKey`, `in: query`, `name: api_key` (example)    | `--auth-type api-key --api-key-in query --api-key-name <name>`   |
+
+> **⚠️ Do not name an `apiKey` header `Authorization`.** The `Authorization` header is documented only for the bearer-token transport. A `type: apiKey`, `in: header`, `name: Authorization` scheme passes validation and provisioning, but the call fails before it is dispatched (debug info shows `requestStatus: 0` and `responseStatus: 0` with no HTTP details). `wiqd agent add auth` rejects this combination with `API_KEY_AUTHORIZATION_HEADER_UNSUPPORTED`; hand-edited OpenAPI documents are not checked, so fix the scheme directly. Use `type: http`, `scheme: bearer` when the API accepts `Authorization: Bearer <key>`, or a custom header name the API accepts. No documented transport sends another `Authorization` scheme, such as `Token <key>`.
+
 ---
 
 ## API Plugin Best Practices

@@ -1,5 +1,9 @@
 # Agent and Plugin evaluation workflow reference
 
+In a sandboxed session, name the known hosts that the live evaluation needs for
+the target agent and selected judge before running it. If access is blocked,
+identify the affected host. Local dataset preparation needs neither connection.
+
 ## 1. Select the workflow
 
 Start with `workflows/eval.md` for target discovery:

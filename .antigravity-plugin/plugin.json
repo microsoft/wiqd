@@ -1,0 +1,13 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "wiqd",
+  "displayName": "WIQD",
+  "description": "Developer toolkit for building, validating, provisioning, and publishing Microsoft 365 Copilot plugins, including extensibility capabilities such as declarative agents, skills, and connectors, using the wiqd CLI.",
+  "version": "1.2.0",
+  "author": {
+    "name": "Microsoft"
+  },
+  "skills": [
+    "./plugins/wiqd/skills"
+  ]
+}

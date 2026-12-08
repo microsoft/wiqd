@@ -1,6 +1,22 @@
 # Fix and Revalidate a Validation Report
 
 This is the authorized repair branch of `validation`, not another skill.
+
+**Copilot: use the interface selected during initial validation.** If the resolved CLI exposes the parent `--mode` and `--validation-report` options, never enter the legacy section below. Check separately for trusted host capabilities: current-round human approval, scoped editing and dispatch of that exact public command. A regular shell or `ask_user` alone is not that bridge. If unavailable, explain that the current integration cannot run report-driven repair, leave all inputs unchanged, and stop. Do not collect business values or use `Edit` as a workaround. Keep the existing host-edit path only for supported legacy-only pairs, not as recovery from a missing or rejected handoff.
+
+In the desktop Copilot session use `wiqd_offer_plugin_repair` on the round returned by `wiqd_validate_for_repair`. Select only the requested findings. Propose a text value, or leave it empty for the user to enter in the terminal after selecting repair. For Source pass only `baseline` and `edits`: the target is already bound to the validated source file. Never pass the report directory as `output`. Use each `findings[].finding` once and choose just one of its listed `targets`. These indexes are not positions in the full policy report. Different findings can share one target and the same proposed value; the user reviews that field once. Leave unsupported report items for manual follow-up. For Marketplace manifest edits provide an unused `.zip` output in the project; for listing-only edits omit it. Package export also requires an unused ZIP, while omitting it requests replacement. On `invalid_offer_input`, correct the reported problem and retry the offer against the same baseline, without revalidating or uploading again. Its private confirmation is the only repair approval. On `awaiting_scoped_edits`, invoke `wiqd_apply_repair_fields` with the returned target list and original baseline to resume that same running `plugin repair`; do not ask for approval or call the general editor. Report its `plugin.repair` receipt separately from verification. Do not write files while waiting, fabricate a receipt or pass the human's choice as a shell argument.
+
+On the unified path retain the exact preceding completed `plugin validate` JSON (including
+`error.data`), working input identity and selected findings. Capture stdout from the original invocation, even on exit 1. For example, on PowerShell 7.4+ run the resolved native launcher with `> $baseline` in a fresh private directory when running the initial check; read `$LASTEXITCODE` immediately. Never merge stderr, pipe through `ConvertTo-Json`, or run a second baseline. Source returns no validator-owned report file. Present those findings, the
+publication operation, and its exact destination; a prior repair request is not the native
+choice. Only after an affirmative choice and complete grouped inputs, call `plugin repair`
+with explicit `--mode` and `--validation-report`. For Package, an explicit `--package-output`
+exports; omission replaces only the bound original. Marketplace ZIP changes always export.
+Use the receipt's real outputs and an ordinary same-mode `plugin validate`; pass current,
+confirmed evidence, not repair history. Compare the three artifacts outside the validator.
+Only the immediately preceding recheck can start a second consented round. Stop after two.
+
+**Legacy interface.** The remaining instructions apply to the existing host-edit workflow.
 An affirmative native repair choice or explicit repair request authorizes targeted
 edits and same-mode revalidation without repeated permission prompts. Decline or
 dismissal leaves inputs unchanged. Keep this workflow as owner; do not invoke

@@ -4,6 +4,10 @@
 
 Provision a plugin, with or without a declarative agent, to an environment (deploy to M365).
 
+If the current session is sandboxed, live deployment needs HTTPS access to the
+selected M365 identity and lifecycle services. Production connector registration
+also contacts `agent365.svc.cloud.microsoft`.
+
 ## Choose personal testing or shared deployment
 
 Explain the standard scaffold defaults **before provisioning**: `local` is
@@ -38,6 +42,12 @@ Complete any authorized shared-version preparation below before this validation:
 This is a workflow gate, not a new mandatory backend gate on direct provision calls. Source
 validation has no ZIP identity; provision builds its own upload and is not claimed to upload any
 previously validated ZIP. Missing deployment IDs that provision creates are not pre-provision inputs.
+
+Do not run a separate `wiqd plugin package` or `wiqd plugin export` after
+provisioning unless the requested outcome needs an exported artifact. Use the
+returned install/test links or the authorized share operation directly. Honor
+explicit no-ZIP intent; source-only/no-provisioning requests must not enter this
+provisioning workflow. Internal upload assembly is not a separate export ZIP.
 
 ## Command
 

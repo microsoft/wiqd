@@ -252,9 +252,13 @@ Wait for explicit overall confirmation before preparing AI evidence or invoking 
 For changes, collect only the requested corrections and required missing fields, save with the
 writer using the full approved set, then regenerate the HTML for confirmation.
 Cancellation or preview failure leaves the saved listing and its assets in place and does not validate.
-After confirmation, compare the saved file's SHA-256 with `listingSha256` and the referenced
-asset bytes with `assetHashes` (paths are relative to the listing's directory); changes require
-a fresh review. Use that exact returned listing path for evidence and validation.
+After confirmation, let WIQD compare the saved listing and all referenced media to the exact HTML the user saw. Use the same `listingPath` and that review's `previewPath` (not the latest review):
+
+```bash
+wiqd plugin preview market-listing --agent-folder "<collection-workspace>" --listing-file "<returned listingPath>" --verify-preview "<confirmed previewPath>" --json --skill wiqd --workflow validation
+```
+
+Continue to evidence and validation on exit 0 with `data.unchanged: true`. Do not transcribe hashes, compare them visually or ask the user to synchronize an image based on a chat comparison. A verified mismatch requires a fresh review and confirmation; an unreadable or unverifiable review is a blocker, not proof that a particular file changed. A fresh preview alone is not verification. If the installed CLI lacks this option, report that limitation rather than guessing.
 
 ## Handoff
 
@@ -263,4 +267,9 @@ Markdown-bold status line in the user-facing progress message, exactly as writte
 
 **▶ Finished market-listing collection**
 
-Return to [current-agent evidence](current-agent-evidence.md).
+Resume the already selected validation scope with the confirmed ZIP and listing.
+For a live root connector, go directly to the [Cowork connector branch](../../workflows/validation.md#cowork-connector-branch).
+An omitted `authorization` field does not change that route. Do not start host preparation
+or ask the user to choose a test-host authentication mode. A real packaged DA,
+if present, keeps its separate route. For policy-only checks or supplied-evidence
+replay, return to [current-agent evidence](current-agent-evidence.md) without live setup.

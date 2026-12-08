@@ -1,14 +1,119 @@
 # wiqd CLI Preflight Check
 
-Run this check before ordinary `wiqd` commands to detect missing, broken or
-outdated installations and resolve an allowed published target.
+Use this shared check for every skill workflow that installs, updates, or runs
+the WIQD CLI. It detects missing, broken or outdated installations and resolves
+an allowed published target. Skip it for guidance that doesn't use the CLI.
 The version probe itself is allowed before compatibility is established.
+
+## File and network access
+
+Before the first CLI call, including the version probe, use the current session's
+permission policy if the host exposes it. If not, sandbox status is unknown.
+Do not assume a host-specific command or settings UI, or infer restrictions from
+the coding agent's name. If policy says sandboxing is off, do not blame a failure
+on it; report the actual error.
+
+- **Normal WIQD use:** allow read/write access to the user's `~/.wiqd` directory
+  (`$HOME\.wiqd` on Windows), not just the project folder. WIQD stores user
+  configuration, extension registrations and other persistent state there.
+  Read access is needed for normal use; write access is needed when a step
+  creates or updates state. This is outside the project even when the command's
+  output stays in it, and extension registration is not a version-probe prerequisite.
+- **Skill preflight:** read the installed skill/checker and compatibility metadata,
+  resolve and execute the selected Node/npm/CLI launchers, and reach the npm
+  registry configured for the declared package. The checker uses `npm view` even
+  when WIQD is already installed. Use the effective package-scoped registry or
+  default registry; do not assume the public npm host or switch sources to bypass
+  a denial. npm may also read configuration and write its configured cache/logs.
+- **Acquisition/setup:** installation needs additional access to npm's global
+  prefix, package payloads and owned temporary files. Follow
+  [installation access](install-update.md#installation-access); normal CLI use
+  does not require write access to the global install directory.
+- **Selected workflow:** read its access guidance before executing its commands.
+  Additional project paths, access modes, service hosts and authentication belong
+  to that workflow, not a blanket allowlist here. Allowing `~/.wiqd` does not
+  enable every command, and a successful version check is not a completed workflow.
+
+**On denial:** stop the blocked step. Identify the operation (for example
+compatibility lookup, installation, publisher lookup or project creation), the
+specific path or host, and required access mode from the policy or error.
+If diagnostics omit the resource or do not establish a permission denial, say
+what is known and what remains unknown rather than guessing. Explain only the
+access needed for that step; leave policy changes to the user/host's supported
+approval mechanism. Do not recommend disabling sandboxing, change permissions,
+or bypass WIQD. Access approval does not grant installation approval,
+authentication or EULA consent. Use the blocked-workflow fallback below only
+where local evidence is sufficient; do not claim a live request succeeded.
+
+## Sandbox reminder
+
+**Apply this section only when the current coding agent session reports that
+sandboxing is on for the shell that will run WIQD.** If sandboxing is off or
+its status is unknown, skip these sandbox-specific reminders and policy advice. Continue
+with normal CLI preflight; do not infer sandbox status from a timeout or a missing command.
+
+At the start of a sandboxed WIQD task, before running the first preflight or
+workflow command, tell the user that normal WIQD CLI use requires read access
+to `~/.wiqd`. Then explain any additional access the task needs:
+
+1. **File access.** Tell the user that **normal WIQD CLI use requires read
+   access to the user's `~/.wiqd` (`%USERPROFILE%\.wiqd` on Windows)** for settings
+   and extension registration. This path is relative to the user's home
+   directory, not the current working directory. State this as
+   a requirement, not a possibility. Write access is required when a step
+   creates or updates WIQD state. This does not make access to extension
+   registration a prerequisite for the CLI version probe. Before a step that
+   requires reading a specific local file, attempt a read of that file in the
+   same sandbox without displaying its contents. Listing a directory or seeing
+   a filename does not prove that the file's contents are readable. Check only
+   files that the step actually needs; don't scan directories or create probe files.
+   If access is blocked, report the path and the failed operation. A missing
+   file is not by itself evidence of a sandbox denial.
+   The compatibility checker may also use npm's cache. Use the selected
+   workflow to identify any additional paths it needs.
+2. **Network access.** Before a step contacts a known host, name the host and
+   explain what the connection is for.
+   The checker uses HTTPS to the configured npm registry even when WIQD is
+   already installed. To identify the host, read `npm config get '@microsoft:registry'`
+   in the checker's working directory; if unset, use `npm config get registry`.
+   Report only the hostname, not credentials or the full URL. For later online
+   steps, use the destination for the selected workflow and environment; don't
+   guess or list hosts for unrelated workflows.
+
+Explain required access up front, but ask for a policy change only when the
+sandbox blocks a required operation.
+
+### If a step is blocked in the sandboxed session
+
+In the first failure response, name the failed step, explain what could not
+complete, and give the next check.
+
+- **Sandbox policy blocked access:** Ask the user to allow the denied operation
+  in the coding agent's sandbox policy: read or write access to the exact path,
+  or HTTPS to the exact host.
+- **Expected local state is missing or empty:** If a command unexpectedly
+  reports a missing command, extension, or provider, or returns an empty list
+  where entries are expected, identify the local state that the workflow or
+  command uses and apply the file-read check above before broader troubleshooting.
+  Do this even if the command exits successfully or CLI compatibility passed.
+  If the sandbox denied the read, report the exact path and ask only
+  for that read access. If the file is readable or simply absent, continue
+  normal diagnosis. An empty result alone does not establish a sandbox denial
+  or confirm that the user is signed out.
+- **A sandboxed step cannot reach a service:** Identify the destination hostname
+  from the error or the step's configuration. If the connection timed out or
+  failed without an explicit denial, tell the user to check whether the sandbox
+  policy allows HTTPS to that host. If the policy blocks it, ask the user to
+  allow that host only. If it already allows the host, check DNS, proxy, or
+  service connectivity rather than requesting broader access. Once connectivity
+  is restored, resume at the failed step. For an operation that may already
+  have changed remote state, verify its outcome before retrying.
 
 ## CLI compatibility
 
 Resolve the containing skill directory from the loaded `skills/wiqd/SKILL.md`
 location, not the user's working directory. The installed checker and a copy of
-`cli-compatibility.json` are in that directory's `assets`. When the enclosing
+`cli-compatibility.json` are in that directory's `assets`. By default, when the enclosing
 plugin root has `plugin.json`, the checker reads that root's declaration and
 requires the skill-local copy to match; in skill-only packages it validates the
 local copy. It validates the closed schema and single minor release line, resolves
@@ -32,7 +137,8 @@ Pass the absolute launcher as a separate argument, preserving its exact path:
 
 Run `node "<skill-directory>/assets/cli-compatibility.cjs" --package @microsoft/wiqd --latest --launcher "<launcher>"`.
 If the shell confirms there is no `wiqd` command at all, replace
-`--launcher "<launcher>"` with `--missing-launcher`. Do not use that option for
+`--launcher "<launcher>"` with `--missing-launcher`, preserving all other flags.
+Do not use that option for
 an alias, function, inaccessible launcher or other resolution error.
 Replace both placeholders with their absolute paths as individual arguments;
 do not interpolate paths into executable shell code. The checker emits one JSON result: `compatible` exits 0 when local

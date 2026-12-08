@@ -21,7 +21,13 @@ updates, not to an explicit request to install the VS Code extension.
 
 ## Install wiqd CLI
 
+Start with the [shared preflight](preflight.md), even on first installation.
 Install only the CLI prerequisite. Keep the marketplace-installed plugin and VS Code extension unchanged.
+
+If the current session is sandboxed, the global npm install needs write access
+to the npm cache (`npm config get cache`), temp directory, and prefix (`npm prefix -g`).
+It fetches packages over HTTPS from the configured registry and tarball host.
+Only the web installer also needs `aka.ms` and its verified redirect destination.
 
 For an outdated, missing or broken CLI discovered during another task, follow
 [Recovery approval](preflight.md#recovery-approval) before installation or repair.
@@ -29,7 +35,37 @@ After approval in a human-attended non-TTY session, execute the conversational
 bootstrap below rather than starting a web installer whose EULA prompt needs a terminal.
 Direct terminal installations can use the platform installers below.
 Follow [Verify recovery](preflight.md#procedure) to check the result and resume the original user request.
-Installation consent does not authorize authentication or EULA acceptance.
+Sandbox access does not authorize installation. Installation consent does not authorize authentication or EULA acceptance.
+
+### Installation access
+
+First follow [file and network access](preflight.md#file-and-network-access).
+Explain the extra access for the selected acquisition/setup command before
+requesting installation approval:
+
+- Read the applicable npm configuration and use its configured package registry
+  and package-download hosts. The compatibility lookup already needs registry
+  access; package acquisition additionally downloads the selected release and
+  dependencies. Preserve the selected edition and feed.
+- Read/write npm's configured global prefix for installation, upgrade or
+  approved uninstall/repair. Use the effective prefix, not an assumed system
+  directory. Ordinary CLI execution needs to read/execute the installed payload,
+  not write the global prefix.
+- Read/write npm's configured cache/log paths and create, execute and clean up
+  owned temporary installer/acquisition files. Cache use is not exclusive to
+  installation: the preflight metadata lookup may also write npm cache/logs.
+- For the web-installer setup below, reach `aka.ms` and the download/redirect
+  hosts actually used by that platform's installer. A short-link host alone
+  does not establish access to its redirect destinations. Keep these
+  acquisition needs separate from the services used by the requested workflow.
+- Preserve normal read/write access to `~/.wiqd` for persistent setup and user
+  state. The CLI-only bootstrap does not authorize writes to marketplace-plugin
+  or VS Code installation locations.
+
+If blocked, report the exact installation step and known path/host and access
+mode. Do not elevate, disable sandboxing, change npm sources, or treat an
+installation approval as permission to alter the environment's access policy.
+A completed download or npm install is not completed setup or a live workflow.
 
 ### Conversational bootstrap
 

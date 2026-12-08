@@ -18,6 +18,9 @@ routing-requires: [feedback submit, feedback list]
 
 # Feedback
 
+If the current session is sandboxed, listing or submitting feedback needs an
+authenticated `gh` session and HTTPS access to the repository's API host (`api.github.com` for GitHub.com).
+
 Submit product feedback (bugs, feature requests, improvements) about **wiqd** as GitHub issues,
 and list feedback you have already filed.
 

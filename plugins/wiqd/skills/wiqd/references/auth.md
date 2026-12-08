@@ -4,6 +4,9 @@
 
 Manage wiqd CLI authentication — sign in, check status, and sign out.
 
+If the current session is sandboxed, M365 sign-in needs HTTPS access to the selected sign-in host
+(`login.microsoftonline.com` in the public cloud).
+
 ## Commands
 
 ### Login
@@ -98,13 +101,13 @@ Reports:
 
 ## Error Recovery
 
-| Error                                   | Action                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Sign-in times out                       | Retry; check network/proxy                                                                        |
-| One provider fails after login          | Non-fatal — the others still signed in; the failing one can retry                                 |
-| Status reports not signed in            | Run `wiqd auth login --interactive --skill wiqd` from a real terminal                             |
-| Login reports `AUTH_LOGIN_REQUIRES_TTY` | Restore terminal stdin/stdout; use `winpty` under mintty or switch to PowerShell/Windows Terminal |
-| 404 on `gh` operations                  | Wrong active gh account — switch to the correct account                                           |
+| Error                                   | Action                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Sign-in times out                       | Retry; check network/proxy                                                                          |
+| One provider fails after login          | Non-fatal — the others still signed in; the failing one can retry                                   |
+| Status reports not signed in            | Run `wiqd auth login --interactive --skill wiqd` from a real terminal                               |
+| Login reports `AUTH_LOGIN_REQUIRES_TTY` | Restore terminal stdin/stdout; use `winpty` under mintty or switch to PowerShell/Windows Terminal   |
+| 404/403 on `gh` operations              | Verify the repository host, active identity, and permissions; do not infer an account from its name |
 
 Core Microsoft 365 authentication prefers the native WAM broker on Windows.
 macOS and Linux currently use browser authentication. The macOS native broker

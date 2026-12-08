@@ -132,7 +132,12 @@ replacement for either lifecycle link.
 
 ### 4. Packaging (Optional)
 
-Package agent for distribution or publishing.
+Build a separate ZIP only for an explicit artifact request or a consumer whose
+verified contract requires it. Ordinary provision/test/share needs no separate
+package/export: provisioning assembles its own internal upload. Source-only work
+stops after source checks. Respect no-ZIP/no-provisioning boundaries; explain a
+conflicting artifact requirement and stop for authorization, not an offline
+fallback or component removal.
 
 ```bash
 # Package for development
@@ -146,7 +151,7 @@ wiqd plugin package --json --env prod
 
 - Creates `.zip` file in `appPackage/build/`
 - Validates manifest and package structure
-- Prepares for sharing or publishing
+- Prepares the requested artifact; does not establish service acceptance
 
 ### 5. Sharing (Shared Agents Only)
 

@@ -4,6 +4,14 @@
 
 Build a distributable .zip app package for publishing or sideloading.
 
+Enter this workflow only for an explicit ZIP request or a consumer whose verified
+contract requires an artifact. Source-only work and authorized provision/test/share
+do not require separate packaging. Respect no-ZIP/no-provisioning boundaries:
+explain a conflicting artifact prerequisite and stop for authorization, never
+provision automatically, switch to offline packaging, invent identity or remove
+agent content. Normal packaging still requires the selected environment's app
+identity; offline mode retains the supported connector/skill-only boundary below.
+
 ## Validation Gate — MANDATORY
 
 In this workflow, packaging is **blocked** until saved source validates clean. Before running the package command:
@@ -99,7 +107,8 @@ wiqd plugin package --offline --path ./my-plugin --output ./plugin.zip --json
 ```
 
 This is **plugin-only** and does not change `plugin validate`. It supports
-`devPreview` remote MCP and OpenAPI connector arrays (including ConnectionVault)
+`devPreview` remote MCP and OpenAPI connector arrays (including ConnectionVault),
+numbered `1.31`+ remote MCP connector arrays (including ConnectionVault),
 and top-level registered skill folders. Normal packaging is unchanged.
 Declarative agents, bots, tabs, localization and TypeSpec/generated manifests
 are not supported in offline mode; they fail rather than lose files.
@@ -119,8 +128,16 @@ secret-like filenames, unsupported surfaces and duplicate archive names fail.
 Limits are 64 MiB, 1 MiB per JSON, 2,000 visited entries and 32 directory levels.
 An existing ZIP is replaced atomically only after validation and byte checks.
 
-Validation uses the unmodified DevPreview schema packaged with the SDK,
-not the live schema URL. The ZIP is **not server-validated**; producing
+Each registered skill is also checked against the documented Cowork
+companion-file limits (20 companion files with root `SKILL.md` excluded, 5 MB per
+file, 10 MB per skill, reading MB as 1,000,000 bytes). Exceeding one adds a
+warning naming the skill but does not fail packaging. Report every
+`data.warnings` entry to the user, not only `outputPath`; a package without
+these warnings is still not verified for Cowork acceptance.
+
+Validation uses the unmodified schema for the declared version (DevPreview or
+the numbered version) packaged with the SDK, not the live schema URL. The ZIP is
+**not server-validated**; producing
 it does not certify Cowork, AVL or Store acceptance. No upload is performed.
 
 ## Connector certification preparation
