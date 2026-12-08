@@ -13,7 +13,7 @@ When the user asks "how do I get started?", "what's the lifecycle?", "what can w
 | "I already have a .zip or app package"          | Build   | migrate an existing package into a project                                                                           |
 | "I have an agent project, want to keep editing" | Build   | open it with a project-scoped `wiqd plugin` command; eligible retired projects are marked automatically on first use |
 | "I want to improve and test my agent"           | Improve | validate, then generate / run evals                                                                                  |
-| "I want to preview with a small audience"       | Preview | package → provision → share                                                                                          |
+| "I want to preview with a small audience"       | Preview | provision if needed and authorized → test/share; ZIP export only when needed                                         |
 
 | "I'm ready to publish" | Publish | publish |
 | "I want to add translations" | Build | localize |

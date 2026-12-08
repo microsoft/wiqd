@@ -11,12 +11,14 @@ This guide explains how to configure OAuth authentication for MCP server plugins
 > **When NOT to use this guide:**
 >
 > - The MCP server or API is unauthenticated → use `"auth": {"type": "None"}` directly
-> - You're using API key authentication → handle via environment variables in the OpenAPI spec
+> - You're using API key authentication → handle via environment variables in the OpenAPI spec;
+>   see the API Key Authentication section of [api-plugins.md](api-plugins.md#api-key-authentication)
+>   for supported transports (an `apiKey` header named `Authorization` is not supported)
 > - You already have a **remote MCP ConnectionVault connector reference** → use
->   `wiqd plugin add connector --kind remote-mcp --name "<name>" --description "<description>" --url "https://<server>/mcp" --auth-reference-id "<existing-connector-reference>" --dev-preview`.
+>   `wiqd plugin add connector --kind remote-mcp --name "<name>" --description "<description>" --url "https://<server>/mcp" --auth-reference-id "<existing-connector-reference>"`.
 >   Omit `--auth-type` to infer `ConnectionVault`; do not register another OAuth credential.
->   This requires canonical `devPreview`; `--dev-preview` explicitly updates both manifest version/schema fields.
->   Without opt-in, numbered or inconsistent manifests fail without writes. ConnectionVault is supported by the published DevPreview schema; this does not establish runtime acceptance.
+>   This requires manifest `1.31` or later with its matching `$schema`, or `devPreview`; the version is preserved.
+>   An older numbered or inconsistent manifest fails without writes: update both fields to `1.31`+, or add `--dev-preview`. Schema support does not establish runtime acceptance.
 >   Open Plugin export refuses this authorization until the pinned exporter preserves the reference.
 >   Explicit `--auth-type oauth` or `api-key` still selects its corresponding credential vault.
 > - You are referencing an **existing OpenAPI custom connector** through
@@ -328,7 +330,7 @@ The two extensibility surfaces expose different auth vocabularies:
 | Surface                                                             | Available auth types                                                                                   |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `composeExtensions[].authorization.authType`                        | `none`, `apiSecretServiceAuth`, **`microsoftEntra`**, `oAuth2.0`                                        |
-| `agentConnectors[].toolSource.remoteMcpServer.authorization.type`   | `None`, `OAuthPluginVault`, `ApiKeyPluginVault`, `DynamicClientRegistration`, `AzureKeyVault` (from v1.29); `ConnectionVault` (devPreview only) |
+| `agentConnectors[].toolSource.remoteMcpServer.authorization.type`   | `None`, `OAuthPluginVault`, `ApiKeyPluginVault`, `DynamicClientRegistration`, `AzureKeyVault` (from v1.29); `ConnectionVault` (from v1.31, and devPreview) |
 | `agentConnectors[].toolSource.openApiConnector.authorization.type`  | `ConnectionVault` only (devPreview authoring; points at an existing logical custom-connector name)      |
 
 `remoteMcpServer` has no `microsoftEntra` authorization type and no native Entra SSO option. Its explicit OAuth registration path uses `OAuthPluginVault`, whose `referenceId` comes from `oauth/register` and requires a `clientId` the developer owns. These statements do not describe reusing an existing remote MCP or OpenAPI connector through `ConnectionVault`.

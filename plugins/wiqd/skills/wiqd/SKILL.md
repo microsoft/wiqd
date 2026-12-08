@@ -1,6 +1,6 @@
 ---
 name: wiqd
-description: "Orchestrator for building, testing, deploying, and managing Microsoft 365 Copilot plugins via the wiqd CLI. Only for WIQD/M365 requests; not generic CI/CD or Kubernetes monitoring. Triggers: M365 agent CI/CD, WIQD pipeline authentication, open devui, debug agent, test agent visually, watch agent run, ask in devui, agent debugger, evaluate, test, run evals, check agent, generate evals, analyze results, compare runs, submit feedback, report a bug, request a feature, suggest an improvement, publish to partner center, submit to appsource, list in the store, certify my agent, evaluate plugin, test skills, generate plugin evals, create a plugin, create a connector, cowork plugin, standalone plugin, reusable plugin, validate my agent, check source, validate package, Marketplace validation, Azure API, create/edit agent, capabilities, default response mode, worker agents, monitor M365 agent, observe M365 agent, M365 agent usage and analytics, wiqd auth, wiqd login, wiqd logout, sign out of wiqd, clear wiqd credentials"
+description: "Orchestrator for building, testing, deploying, and managing Microsoft 365 Copilot plugins via the wiqd CLI. Only for WIQD/M365 requests; not generic CI/CD or Kubernetes monitoring. Triggers: M365 agent CI/CD, WIQD pipeline authentication, open devui, debug agent, test agent visually, watch agent run, ask in devui, evaluate agent behavior, test answers, run evals, generate evals, analyze results, submit feedback, report a bug, request a feature, suggest an improvement, list my feedback, publish to partner center, submit to appsource, list in the store, certify my agent, evaluate plugin, test skills, generate plugin evals, create a plugin, create a connector, cowork plugin, standalone plugin, reusable plugin, check my agent, validate source, validate package, Marketplace validation, Azure API, create/edit agent, capabilities, default response mode, worker agents, monitor M365 agent, observe M365 agent, M365 agent usage and analytics, wiqd auth, wiqd login, wiqd logout, sign out of wiqd, clear wiqd credentials"
 argument-hint: "create | validate | provision | test | eval | package | share | publish | monitor | feedback | partner-center"
 ---
 
@@ -43,12 +43,12 @@ Complex, stateful tasks with validation, safeguards, and multi-step logic. **Alw
 |--------|----------|----------|----------|
 | Creating, general editing, setting response behavior, coordinating Azure-hosted OpenAPI servers, adding/removing Worker agents by reference, capabilities, actions, skills, and authentication, provisioning, packaging, sharing, deleting, showing agents; explicit validation and report-bound repair belong to validation | `workflows/wiqd-core.md` | `plugin create`, `plugin add`, `plugin validate`, `plugin provision`, `plugin package`, `plugin share`, `plugin show`, `plugin list`, `plugin reset`, `agent add`, `plugin delete`, `plugin publish` | "create agent", "new agent", "scaffold agent", "edit my agent", "update my agent", "modify my agent", "add a capability", "add a capability to this agent" |
 | Authoring a standalone, reusable plugin (create or import, add skill/connector/agent, validate, provision, package, publish/share, export) | `workflows/plugin.md` | `plugin create`, `plugin import`, `plugin add skill`, `plugin add connector`, `connector list`, `connector show`, `connector add`, `plugin add agent`, `plugin validate`, `plugin show`, `plugin list`, `plugin provision`, `plugin package`, `plugin publish`, `plugin share`, `plugin export`, `plugin delete` | "create a plugin", "create a standalone plugin", "new plugin", "new plugin project", "build a plugin", "build a standalone plugin", "author a plugin", "make a reusable plugin" |
-| Running, generating, analyzing evals | `workflows/eval.md` | `agent eval`, `agent eval init` | "evaluate my agent", "test my agent", "run my evals", "run my tests", "check my agent", "is my agent correct", "my agent isn't working", "generate evals" |
+| Running, generating, analyzing evals | `workflows/eval.md` | `agent eval`, `agent eval init` | "evaluate my agent", "test my agent", "run my evals", "run my tests", "is my agent correct", "my agent isn't working", "generate evals", "propose eval updates" |
 | Monitoring, asking, listing deployed agents, and remote card lookup | `workflows/workiq.md` | `agent monitor`, `plugin ask`, `agent list`, `agent show` | "monitor my agent", "observe my agent", "how is my agent doing", "how's my agent doing", "how is my agent performing", "is anyone using my agent", "how many people use my agent", "show my agent usage" |
 | Submitting or listing wiqd product feedback (bugs, feature requests, improvements) | `workflows/feedback.md` | `feedback submit`, `feedback list` | "submit feedback", "send feedback", "report a bug", "file a bug", "this is broken", "request a feature", "feature request", "suggest an improvement" |
 | Publishing a declarative agent to the Microsoft commercial marketplace via Partner Center | `workflows/partner-center.md` | `plugin validate`, `plugin package` | "how do I publish my agent", "publish to Partner Center", "submit to Partner Center", "submit my agent for review", "publish to AppSource", "submit to AppSource", "submit my agent to the store", "list my agent in the store" |
 | Launch the local DevUI web app, and ask an agent while watching the turn run live with full developer detail | `workflows/devui.md` | `devui start`, `devui ask` | "open devui", "launch devui", "start devui", "open the agent debugger", "debug my agent", "test my agent visually", "watch my agent run live", "see it run in the browser" |
-| Explicitly validate source, a final ZIP or Marketplace readiness, run live functional checks, or repair validation findings; not general authoring, account setup or publication | `workflows/validation.md` | `plugin validate` | "validate my agent", "validate source", "check my manifest", "fix my agent manifest", "validate package", "validate this package", "validate this ZIP", "check this ZIP" |
+| Check the current agent for source errors by default; validate a selected ZIP or Marketplace listing, run requested live checks, or offer repair for validation findings | `workflows/validation.md` | `plugin validate` | "validate my agent", "check my agent", "check this agent", "帮我检查一下这个 agent", "validate source", "check my manifest", "fix my agent manifest", "validate package" |
 | Configure agent lifecycle pipelines with WIQD authentication and commands | `workflows/agent-ci-cd.md` | `plugin validate`, `plugin provision`, `plugin package`, `plugin publish` | "set up agent CI/CD", "create an agent pipeline", "GitHub Actions for my agent", "Azure Pipelines for my agent", "automate agent deployment", "unattended agent deployment", "Partner Center CI/CD", "publish to Partner Center from CI" |
 | Running, generating, analyzing Plugin evaluations | `workflows/plugin-eval.md` | `plugin eval` | "evaluate my plugin", "test my plugin", "evaluate plugin skills", "evaluate connectors", "generate plugin evals", "run plugin evals", "analyze plugin eval results" |
 ## References
@@ -132,8 +132,9 @@ Supporting utilities and detailed documentation. Read the matching reference and
 | Reference | Path |
 |-----------|------|
 | Fix and Revalidate a Validation Report | `references/validate/autofix.md` |
+| Prepare the root connector's Cowork check | `references/validate/cowork-target.md` |
 | Prepare evidence and run Marketplace validation | `references/validate/current-agent-evidence.md` |
-| Prepare a development target for live functional checks | `references/validate/development-target.md` |
+| Prepare the actual packaged DA for Work IQ | `references/validate/development-target.md` |
 | Collect Marketplace listing information | `references/validate/listing-collection.md` |
 | Store Ops Pre-Submission Audit | `references/validate/store-ops-validation.md` |
 | Policy References | `references/validate/store-ops/references.md` |
@@ -172,8 +173,18 @@ Before every real product command that requires Work IQ, follow the downstream f
 
 ## Shared preflight
 
+Before the first CLI call, including the version probe, read the
+[file and network access guidance](references/preflight.md#file-and-network-access).
+Use the current session policy if exposed; otherwise sandbox status is unknown.
+Installing WIQD, passing preflight, and completing a live workflow have different
+access needs; none establishes permission for the next step.
+
 Before an ordinary WIQD command, including a direct or resumed workflow entry, read
 `references/preflight.md` and check the installed plugin's CLI compatibility declaration.
+In a sandboxed session, tell the user up front that normal WIQD CLI use requires
+read access to `~/.wiqd`. Explain other access needs as described in preflight.
+If the sandbox blocks a required operation, name the affected path or host and
+ask for only the access needed.
 Use the installed shared checker for the version probe and compatibility decision.
 CLI-free requests do not need a version probe.
 
@@ -201,14 +212,14 @@ failures exactly as the CLI reports them.
 ## Journey map
 
 ```
-        Build               Improve              Preview              Publish
-  ┌────────────────┐   ┌────────────────┐   ┌────────────────┐   ┌────────────────┐
-  │ create         │   │ eval           │   │ package        │   │ partner-center │
-  │ edit           │ → │ validate       │ → │ provision      │ → │ publish        │
-  │ instructions   │   │                │   │ share          │   │ monitor        │
-  │ capabilities   │   │                │   │                │   │                │
-  │ localize       │   │                │   │                │   │                │
-  └────────────────┘   └────────────────┘   └────────────────┘   └────────────────┘
+                Build                              Improve                             Preview                             Publish
+  ┌───────────────────────────────┐   ┌───────────────────────────────┐   ┌───────────────────────────────┐   ┌───────────────────────────────┐
+  │ create                        │   │ eval                          │   │ provision                     │   │ partner-center                │
+  │ edit                          │ → │ validate                      │ → │ share                         │ → │ publish                       │
+  │ instructions                  │   │                               │   │ package (optional ZIP export) │   │ monitor                       │
+  │ capabilities                  │   │                               │   │                               │   │                               │
+  │ localize                      │   │                               │   │                               │   │                               │
+  └───────────────────────────────┘   └───────────────────────────────┘   └───────────────────────────────┘   └───────────────────────────────┘
 ```
 
 ### Phase 1 — Build
@@ -229,7 +240,7 @@ failures exactly as the CLI reports them.
 
 - **Entry:** Quality bar met
 - **Goal:** Deploy the agent and share with early users
-- **Workflow:** read `workflows/wiqd-core.md` — handles package → provision → share
+- **Workflow:** read `workflows/wiqd-core.md` — provision if needed → test/share; export a ZIP only when needed
 - **Exit:** Agent provisioned and shared with preview audience
 
 ### Phase 4 — Publish
@@ -238,7 +249,7 @@ failures exactly as the CLI reports them.
 - **Goal:** Get the agent in front of users and monitor performance
 - **Workflow:** read `workflows/partner-center.md` for public 3P publishing via Partner Center, read `workflows/wiqd-core.md` for publish (3P), read `workflows/workiq.md` for monitor
 - **Exit:** Agent live in target audience, monitored
-- **Iteration:** Real users → metrics/feedback → loop back to Build/Improve → re-package → re-publish
+- **Iteration:** Real users → metrics/feedback → loop back to Build/Improve → update the requested deployment or artifact
 ## Operating loop
 
 Every turn:
@@ -252,7 +263,7 @@ Every turn:
    | No `appPackage/` at all | **Build** (start with create/migrate) |
    | `appPackage/` exists, no evals yet | **Build** or **Improve** |
    | Evals exist, agent not packaged/provisioned | **Improve** |
-   | Agent packaged/provisioned | **Preview** |
+   | Agent provisioned | **Preview** |
    | Partner (3P), package ready, not yet in the store | **Publish** via Partner Center |
    | Reviews done (or 3P), not published | **Publish** |
 3. **Decide the next step.** Name the workflow, say _why_, then read it before choosing the journey marker.
@@ -278,7 +289,7 @@ When the user asks for something spanning multiple phases, seed a `todo` plan:
 1. validate manifest                   (wiqd-core)
 2. generate evals                      (eval)
 3. run evals + iterate                 (eval, loop)
-4. package + provision                 (wiqd-core)
+4. provision if needed and authorized  (wiqd-core)
 5. share with preview users            (wiqd-core)
 6. package + submit to Partner Center  (partner-center)
 7. publish                             (wiqd-core)
@@ -290,11 +301,11 @@ When a user asks "am I ready to publish?":
 
 ```
 📋 Publish Readiness Checklist
-  ☐ Saved source validates clean  → wiqd plugin validate --mode source
-  ☐ Evals pass quality bar        → evals/runs/ has recent passing run
-  ☐ Package builds successfully   → wiqd plugin package
-  ☐ Preview deployment ready      → package + provision completed
-  ☐ Preview audience has access   → share completed for test users
+  ☐ Saved source validates clean                                  → wiqd plugin validate --mode source
+  ☐ Evals pass quality bar                                        → evals/runs/ has recent passing run
+  ☐ Preview deployment ready                                      → selected deployment provisioned
+  ☐ Preview audience has access                                   → share completed for test users
+  ☐ Separate ZIP only when requested or required by the consumer  → optional wiqd plugin package
 ```
 Check each item programmatically. Report ✅ or ❌ with what's needed. Drive the first ❌ item.
 

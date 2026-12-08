@@ -272,6 +272,11 @@ not a hidden file (no leading `.` in the filename); not a Windows reserved name 
 `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, with or without an extension); and composed of safe
 filename characters only.
 
+`wiqd plugin package --offline` warns, without failing, when a root-registered skill exceeds these
+limits, reading MB as 1,000,000 bytes. Normal packaging and `wiqd plugin validate --mode source` do
+not check them, so do not present a passing source validation as companion-limit compliance. The
+service remains authoritative at upload.
+
 ### Declarative-agent limits (`declarativeAgent.json#agent_skills[]`)
 
 A skill referenced only by a declarative agent's `agent_skills[]` uses the DA limits instead: at

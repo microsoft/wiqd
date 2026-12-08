@@ -188,7 +188,6 @@
         "test my agent",
         "run my evals",
         "run my tests",
-        "check my agent",
         "is my agent correct",
         "my agent isn't working",
         "generate evals",
@@ -238,6 +237,8 @@
         "find agent by name",
         "show deployed agent card",
         "ask work iq",
+        "compare my Work IQ account with WIQD Core",
+        "check my Work IQ account",
         "organization context",
         "people information",
         "who is",
@@ -350,10 +351,13 @@
       "id": "validation",
       "file": "workflows/validation.md",
       "routingLabel": "Agent source / package / Marketplace validation and repair",
-      "routingIntent": "Explicitly validate source, a final ZIP or Marketplace readiness, run live functional checks, or repair validation findings; not general authoring, account setup or publication",
+      "routingIntent": "Check the current agent for source errors by default; validate a selected ZIP or Marketplace listing, run requested live checks, or offer repair for validation findings",
       "order": 10,
       "triggers": [
         "validate my agent",
+        "check my agent",
+        "check this agent",
+        "帮我检查一下这个 agent",
         "validate source",
         "check my manifest",
         "fix my agent manifest",
@@ -1037,11 +1041,6 @@
       "workflowFile": "workflows/eval.md"
     },
     {
-      "phrase": "check my agent",
-      "workflowId": "eval",
-      "workflowFile": "workflows/eval.md"
-    },
-    {
       "phrase": "is my agent correct",
       "workflowId": "eval",
       "workflowFile": "workflows/eval.md"
@@ -1203,6 +1202,16 @@
     },
     {
       "phrase": "ask work iq",
+      "workflowId": "workiq",
+      "workflowFile": "workflows/workiq.md"
+    },
+    {
+      "phrase": "compare my work iq account with wiqd core",
+      "workflowId": "workiq",
+      "workflowFile": "workflows/workiq.md"
+    },
+    {
+      "phrase": "check my work iq account",
       "workflowId": "workiq",
       "workflowFile": "workflows/workiq.md"
     },
@@ -1473,6 +1482,21 @@
     },
     {
       "phrase": "validate my agent",
+      "workflowId": "validation",
+      "workflowFile": "workflows/validation.md"
+    },
+    {
+      "phrase": "check my agent",
+      "workflowId": "validation",
+      "workflowFile": "workflows/validation.md"
+    },
+    {
+      "phrase": "check this agent",
+      "workflowId": "validation",
+      "workflowFile": "workflows/validation.md"
+    },
+    {
+      "phrase": "帮我检查一下这个 agent",
       "workflowId": "validation",
       "workflowFile": "workflows/validation.md"
     },

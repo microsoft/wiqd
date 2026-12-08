@@ -238,7 +238,11 @@ function readInstalledDeclaration(directory, expectedPackage) {
     throw error;
   }
   const bounds = validateDeclaration(declaration, expectedPackage);
-  if (!canonicalDeclaration(declaration).equals(bytes))
+  const canonical = canonicalDeclaration(declaration);
+  // Git-backed plugin installs on Windows with core.autocrlf=true convert the
+  // trailing LF to CRLF; accept that exact line ending without relaxing JSON canonicality.
+  const crlfCanonical = Buffer.concat([canonical.subarray(0, -1), Buffer.from('\r\n', 'utf8')]);
+  if (!canonical.equals(bytes) && !crlfCanonical.equals(bytes))
     throw new CompatibilityError('The compatibility declaration is not canonical JSON.');
   return { declaration, bounds };
 }
@@ -447,6 +451,9 @@ function checkLatest(
 
 if (require.main === module) {
   const args = process.argv.slice(2);
+  const skillOnly = args.at(-1) === '--skill-only';
+  if (skillOnly) args.pop();
+  const directory = skillOnly ? __dirname : undefined;
   let result;
   if (
     args[0] === '--package' &&
@@ -457,7 +464,7 @@ if (require.main === module) {
   )
     result = checkLatest(
       args[1],
-      undefined,
+      directory,
       spawnSync,
       registryVersions,
       args[3] === '--missing-launcher' ? null : args[4],
@@ -471,7 +478,7 @@ if (require.main === module) {
   )
     result = check(
       args[1],
-      undefined,
+      directory,
       spawnSync,
       args[2] === '--version' ? args[3] : undefined,
       args[2] === '--launcher' ? args[3] : undefined,
@@ -480,7 +487,7 @@ if (require.main === module) {
     result = {
       status: 'invalid-input',
       message:
-        'Provide --package with --latest and a launcher or --missing-launcher, or --version.',
+        'Provide --package with --latest and a launcher or --missing-launcher, or --version; optionally append --skill-only.',
     };
   process.stdout.write(`${JSON.stringify(result)}\n`);
   process.exitCode =

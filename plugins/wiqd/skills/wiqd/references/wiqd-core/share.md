@@ -69,7 +69,9 @@ tenant-wide sharing.
 3. Establish readiness for the shared environment: its scope configuration must
    be shared and its provisioning evidence must include non-empty, resolved
    `TEAMS_APP_ID` and `M365_TITLE_ID`. If readiness is already established and no
-   deployment update is needed, share without re-provisioning. If provisioning
+   deployment update is needed, share without re-provisioning or separate ZIP
+   export. Do not insert `plugin package`, `plugin export` or ZIP-only validation
+   into an ordinary share request. If provisioning
    is needed and authorized, read `references/wiqd-core/provision.md`, apply
    shared-version handling when applicable, validate, and provision. A successful
    validation is required before provision; a successful provision result and

@@ -65,7 +65,7 @@ routing-requires:
 
 # Plugin — Standalone Plugin Authoring
 
-Author a **standalone, reusable M365 Copilot plugin** as a first-class, independently shippable unit — not something bolted inside one agent project. A plugin is a **Teams app package** (the same `appPackage/` infrastructure `wiqd agent` uses) that composes one or more capabilities: a **declarative agent**, one or more **skills** (`SKILL.md` folders), and one or more **agent connectors** (a remote MCP server or a reference to an existing OpenAPI custom connector). WIQD recognizes the project structurally from contained `m365agents.yml` and `appPackage/manifest.json`; the root manifest owns its name and capabilities. It flows through the familiar lifecycle: `create → add → validate → provision → package → publish / share`, with `show` / `list` available for inspection at any point. `publish` submits to the tenant organization app catalog for administrator approval; `share` grants direct access and is not the same operation. Two interoperability commands bracket that lifecycle: `import` is an alternate **entry point** (in place of `create`) that converts an existing Open Plugin / Claude / Cursor plugin into a wiqd plugin project, and `export` is an **exit point** that converts a wiqd plugin project back out to those formats.
+Author a **standalone, reusable M365 Copilot plugin** as a first-class, independently shippable unit — not something bolted inside one agent project. A plugin is a **Teams app package** (the same `appPackage/` infrastructure `wiqd agent` uses) that composes one or more capabilities: a **declarative agent**, one or more **skills** (`SKILL.md` folders), and one or more **agent connectors** (a remote MCP server or a reference to an existing OpenAPI custom connector). WIQD recognizes the project structurally from contained `m365agents.yml` and `appPackage/manifest.json`; the root manifest owns its name and capabilities. `create → add → validate` can finish as source-only work; authorized deployment can continue through `provision → test / share`, with separate ZIP export only when needed. `show` / `list` are available for inspection at any point. `publish` submits to the tenant organization app catalog for administrator approval; `share` grants direct access and is not the same operation. Two interoperability commands bracket that lifecycle: `import` is an alternate **entry point** (in place of `create`) that converts an existing Open Plugin / Claude / Cursor plugin into a wiqd plugin project, and `export` is an **exit point** that converts a wiqd plugin project back out to those formats.
 
 > **Convention:** When calling `wiqd` commands from this skill, always pass `--skill wiqd --workflow plugin`, and add `--json` for any command whose output you need to parse (structured, machine-readable output instead of lossy table text).
 
@@ -112,9 +112,35 @@ If in doubt, ask: _"Do you want a standalone, reusable plugin you can validate a
 
 Run these checks before scaffolding. If the shell tool is unavailable, fall back to `view`/`glob`/`grep` and tell the user which manual step to run.
 
+### Access for plugin creation
+
+Apply the shared `references/preflight.md` file and network access guidance first.
+For `wiqd plugin create`, inspect the destination for conflicts and allow
+read/write access to `<output>/<name>` (CWD is the default output parent),
+including creating it under the selected parent. Do not request write access to
+unrelated projects or use `--force` to work around an access denial.
+
+Real creation also inspects **WIQD core's signed-in Microsoft 365 publisher
+identity**, not Work IQ's account or settings. Core reads its own
+`~/.wiqd/account` cache and may update it while acquiring or refreshing a token;
+the platform's credential store/broker may also be involved. The Microsoft
+identity authority is `login.microsoftonline.com`; a token refresh may require
+network access even though the project files are local. Do not claim every
+cached identity lookup makes a network request. Creation resolves the person's
+display name before scaffolding and never starts login or switches accounts.
+Work IQ's `~/.work-iq-cli` settings are not the publisher source.
+
+Report a denied cache/credential access, identity-service request or destination
+write as the specific blocked step, with its known path/host and access mode.
+Do not edit caches, switch identities or disable sandboxing to proceed.
+Later provision, publish, share and connector steps have their own service and
+authorization needs; permission to create local files does not authorize them.
+
+### Command prerequisites
+
 1. **wiqd CLI available** — see the shared `references/preflight.md` version check.
 2. **Plugin command available** — `wiqd plugin --help` must succeed. If it does not, the installed wiqd is too old or incomplete; update or reinstall wiqd.
-3. **Not already inside a project** — for `create`, verify the target directory is empty. If it already contains `m365agents.yml` or `appPackage/manifest.json`, switch to the relevant project-scoped plugin step instead of recreating it. Projects produced by the retired `agent create` are compatible when they satisfy the same structural contract.
+3. **Not already inside a project** — for `create`, verify that the intended project directory (`<parent>/<name>`) is absent or empty; the parent workspace need not be empty. If the project directory already contains `m365agents.yml` or `appPackage/manifest.json`, switch to the relevant project-scoped plugin step instead of recreating it. Projects produced by the retired `agent create` are compatible when they satisfy the same structural contract.
 4. **wiqd runtime available** — if `plugin create` reports missing runtime assets, reinstall wiqd.
 5. **Publisher identity available** — creation uses the signed-in Microsoft 365 person's display name. Ask the user to run `wiqd auth login` when signed out; create does not start an interactive login.
 
@@ -152,19 +178,21 @@ never relabel an existing personal deployment or copy its IDs into `dev`.
 ### 1. Create the plugin container
 
 ```bash
-wiqd plugin create --name "<plugin-name>" [--output <dir>]
+wiqd plugin create --name "<plugin-name>" --json --skill wiqd --workflow plugin
 ```
 
 - `--name` / `-n` — plugin project name (**required**).
-- `--output` / `-o` — parent directory (defaults to CWD). The project is scaffolded at `<output>/<name>`.
+- `--output` / `-o` — omit for a named project in the current directory. If an explicit path is needed, pass the **parent**: to create `/work/demo`, use `--name demo --output /work`, not `--output /work/demo`. The CLI appends the name itself.
 
 The signed-in creator's display name populates `appPackage/manifest.json` at `developer.name`. Review publisher metadata before provisioning; this field does not change remote ownership or Copilot's owner-card rendering.
 
-This scaffolds a blank structural plugin project with zero manifest-derived capabilities. **Enter the project directory** afterward — every `add …` / `validate` command operates on the plugin in the working directory (or takes `--folder` / `--path`):
+The manifest version and matching schema are generated by fx-core and preserved
+by WIQD. Upgrading fx-core can advance new-project defaults; it does not migrate
+existing manifests. Do not use the URL-only MCP compatibility floor as a creation
+default or change existing version/schema fields without an explicit authoring
+operation that requires it.
 
-```bash
-cd <output>/<name>
-```
+This scaffolds a blank structural plugin project with zero manifest-derived capabilities. Check that the returned `data.path` is the intended project directory **before** adding capabilities, provisioning or sharing. Use that directory as the working directory (or the command's `--folder` / `--path`); do not continue from an unexpected nested project.
 
 > `create` refuses to scaffold over a non-empty destination. If the user genuinely wants to overwrite, pass `--force` — but check first, since that can clobber existing environment state.
 
@@ -197,8 +225,9 @@ wiqd plugin add connector --name "<Connector Name>" --description "<what it does
 
 # An existing remote MCP connector reference: omitting --auth-type infers ConnectionVault.
 # Supply the actual endpoint and connector reference; this does not discover or create either.
+# Needs manifest 1.31+ (with its matching $schema) or devPreview; the version is preserved.
 wiqd plugin add connector --kind remote-mcp --name "<Connector Name>" --description "<what it does>" \
-  --url "https://<mcp-server>/mcp" --auth-reference-id "<existing-connector-reference>" --dev-preview
+  --url "https://<mcp-server>/mcp" --auth-reference-id "<existing-connector-reference>"
 
 # The same, but authenticated: point at a credential already registered in the Teams
 # Developer Portal (Tools → OAuth client registration) or by an oauth/register step.
@@ -329,6 +358,9 @@ Use `--dry-run` to inspect the selected endpoint without authentication/submissi
    - `ExternalOAuth` — the OAuth fields plus HTTPS `externalIdpAuthorizationUrl` and
      `externalIdpTokenUrl`, and optional HTTPS `externalIdpRefreshUrl` when the provider
      refreshes tokens at a different endpoint.
+   - `DCR` — `type` only, for MCP `serverUrl` input whose server supports OAuth Protected
+     Resource Metadata and dynamic client registration; no OAuth app or secret is needed. Not
+     valid with `apiDefinition`, `parameters`, or `hostAllowlist`.
 
    Have the user write secrets into the file themselves. Never echo secrets in chat, pass them as
    flags, or commit the file.
@@ -341,20 +373,25 @@ Use `--dry-run` to inspect the selected endpoint without authentication/submissi
    permission. On exit 2, branch on `error.code`: `CONNECTOR_ADD_INPUT_UNREADABLE` means the input
    path or file must be fixed; `CONNECTOR_ADD_AUTH_REQUIRED` means report the sign-in or permission
    remediation. Do not retry either automatically.
-4. Report `connectorId`, `displayName`, and `correlationId`. When `redirectUris` is present, list
-   every value and tell the user to add each one to their OAuth app registration before sign-in;
+4. Report `connectorId`, `displayName`, and `correlationId`. When `redirectUris` is present for
+   `EntraOAuth`/`ExternalOAuth`, list every value and tell the user to add each one to their OAuth
+   app registration before sign-in (DCR has no app registration to update);
    never invent or derive a redirect URI when the field is absent. Never retry automatically: after a
    timeout or `CONNECTOR_ADD_OUTCOME_UNKNOWN`, the connector may already exist, so give the user
    the correlation ID.
 5. Explain that creation does not prove catalog publication, a connection, or tool readiness. To
    reference the result in a plugin when requested, preserve the source type from step 1:
    - **MCP (`serverUrl`):** use `--kind remote-mcp`, the original `--url`, and
-     `--auth-reference-id "<connectorId>"`. Omit `--auth-type` to use `ConnectionVault`;
-     obtain the existing preview opt-in before supplying `--dev-preview`. For Cowork,
+     `--auth-reference-id "<connectorId>"`. Omit `--auth-type` to use `ConnectionVault`.
+     Don't add `--dev-preview` to a manifest that is already `1.31`+ or `devPreview`: on
+     `1.31`+ it moves the manifest to preview, which Store certification rejects. If an
+     older numbered project fails with `REMOTE_MCP_CONNECTION_VAULT_REQUIRES_DEV_PREVIEW`,
+     offer both remedies (update `manifestVersion`/`$schema` to `1.31`+, or
+     `--dev-preview`) and let the user choose. For Cowork,
      also capture the server's `tools/list` result under `appPackage/` and supply
      `--tool-description <file>`.
    - **REST (`apiDefinition`):** use the explicit `--kind openapi` preview path above
-     with `--auth-reference-id "<connectorId>"`.
+     with `--auth-reference-id "<connectorId>"`; it still requires `--dev-preview`.
 
    Use the exact returned reference for either kind. The service wraps MCP in Swagger
    internally; that does not change its plugin representation to OpenAPI. Do not infer the kind
@@ -385,7 +422,7 @@ to ordinary creation. The service must return a complete
 `shared_<apiId>-<tenantId>` connector reference with a terminal nonzero tenant GUID.
 Do not supply a vault ID: the backend derives the credential-storage key from the
 response by removing only that tenant suffix.
-NoAuth/APIKey have no static OAuth client credentials to stage.
+NoAuth/APIKey/DCR have no static OAuth client credentials to stage.
 
 Report the exact returned `connectorId` and `validationConnectorId`. The service
 includes a terminal `-<tenantId>` GUID suffix; both output IDs are the same full
@@ -404,8 +441,9 @@ wiqd plugin package --path <dir> --env <env> --prepare-for-certification --outpu
 ```
 
 Normal packaging retains provisioning requirements. For an explicitly requested
-local-only connector/skill preview, add `--offline` instead; it does not provision,
-authenticate, or validate on the server. Both final paths must be new. Read the
+local-only connector/skill package, add `--offline` instead; it does not provision,
+authenticate, or validate on the server, and it accepts `devPreview` or manifest
+`1.31`+ (both ZIPs keep the project's version). Both final paths must be new. Read the
 returned `outputPath` and `validationOutputPath`; the latter inserts `.validation`
 before `.zip` and retains the complete service-returned references. The primary
 ZIP removes only the terminal `-<tenantId>` GUID suffix from `ConnectionVault` connector
@@ -441,7 +479,28 @@ with migration guidance rather than silently changing scope.
 
 ### 4. Inspect / lifecycle (as needed)
 
-Inspection is available at any point; the deploy lifecycle runs in this order:
+#### Select only the requested lifecycle branch
+
+- **Source-only:** finish the requested authoring/source checks and stop. No
+  provisioning, package/export, upload or ZIP-only validation.
+- **Deploy/test/share without export:** reuse a ready selected deployment, or
+  validate/provision only when needed and authorized, then test/share. Do not
+  run separate `plugin package` or `plugin export`. Provisioning builds its own
+  internal upload package; that is not a separately requested export.
+- **Artifact required:** build/select a ZIP only when explicitly requested or
+  the downstream consumer's verified contract requires ZIP bytes. Retain normal
+  packaging identity/provisioning prerequisites and applicable artifact checks.
+
+Explicit no-ZIP/no-provisioning boundaries are guards, not errors to repair.
+If a requested consumer needs ZIP bytes and conflicts with a boundary, explain
+and stop for authorization. Never fall back to `--offline`, fabricate IDs/env
+state, drop declarative-agent content or create an incomplete ZIP. A normal
+`PLUGIN_NOT_PROVISIONED` error identifies a selected-environment/app-identity
+prerequisite, not an invalid agent or proof that no deployment exists.
+Report source checks actually completed and artifact checks not requested/not
+applicable; skipping packaging is not passing package/deep validation.
+
+Inspection is available at any point; choose only the applicable operations:
 
 **Choose the deployment environment before provisioning.** Explain the standard
 scaffold defaults: `local` is personal testing; `dev` is shared deployment.
@@ -460,9 +519,9 @@ wiqd plugin show [--path <dir>]                # summary of one plugin
 wiqd plugin list [--root <dir>]                # plugins under a directory
 
 wiqd plugin provision --env <env> [--path <dir>] # 1. provision the chosen personal/shared environment
-wiqd plugin package --env <env> [--path <dir>]   # 2. package that same deployment
-wiqd plugin publish --env <env> [--path <dir>]   # 3a. submit to the org catalog for admin approval
-wiqd plugin share --env <shared-env> --scope users --email <e> [--path <dir>] # 3b. shared deployments only
+wiqd plugin share --env <shared-env> --scope users --email <e> [--path <dir>] # shared deployments, no separate ZIP
+wiqd plugin publish --env <env> [--path <dir>]   # only for authorized catalog submission
+wiqd plugin package --env <env> [--path <dir>]   # optional: only when a separate ZIP is needed
 
 wiqd plugin delete --env <env> [--path <dir>]   # 4. after confirmation, tear down that deployment
 ```
@@ -529,9 +588,12 @@ normal publish means **submitted for tenant admin approval**; it does not mean
 approved, immediately tenant-wide, shared, or public-store published.
 
 For an OpenAPI custom connector, source validation does not inspect the top-level connector.
-Package first, then run `wiqd plugin validate --mode package`. Local packaging and server-side AVL
-support are separate: the bundled fx-core `3.1.5-alpha.36e30da2f6.0` supports local devPreview
-packaging of OpenAPI and remote MCP connectors using `ConnectionVault`, preserving their fields
+Disclose that limitation without adding an unrequested ZIP. When final-artifact
+validation is requested or required, package first, then run
+`wiqd plugin validate --mode package`. Local packaging and server-side AVL
+support are separate: the bundled fx-core toolchain supports local packaging of OpenAPI and
+remote MCP connectors using `ConnectionVault` on `devPreview`, and of remote MCP `ConnectionVault`
+on manifest `1.31`+, preserving their fields
 in the ZIP and leaving the source manifest unchanged. Do not infer server acceptance from local
 packaging success. Supply a built ZIP with `--package-file` for package validation and report its actual server verdict;
 validation alone does not prove connector invocation or publication acceptance. `wiqd plugin export`
@@ -623,7 +685,7 @@ A common request is _"build a skill that calls the MCP server at `https://…`."
 
 **Inspect the MCP server first.** Before designing the skill, inspect the server's advertised tools (fetch its tool list / manifest from the `--url`) so the SKILL.md instructions reference real tool names and shapes. Iterate on the SKILL.md until the plugin is coherent, then run `wiqd plugin validate --mode source --env <env>` and resolve every finding. Report the scope limitation: source success does not validate skill/connector content or deployment readiness.
 
-**If an existing remote MCP connector reference is supplied.** Omit `--auth-type` to write `ConnectionVault` using that reference and the supplied `--url`. Do not replace it with an OAuth credential or switch to OpenAPI. The reference must be nonblank and at most 128 characters; this does not create or discover a connector. This authorization is **devPreview-only**: the manifest must already have canonical `devPreview` version/schema fields, or the user must opt in with `--dev-preview` to update both fields. Without opt-in, a numbered or inconsistent manifest fails before writes. The published DevPreview schema supports this shape; this does not establish live deployment or runtime acceptance. Open Plugin export refuses remote MCP ConnectionVault until the pinned exporter can preserve its reference.
+**If an existing remote MCP connector reference is supplied.** Omit `--auth-type` to write `ConnectionVault` using that reference and the supplied `--url`. Do not replace it with an OAuth credential or switch to OpenAPI. The reference must be nonblank and at most 128 characters; this does not create or discover a connector. This authorization needs manifest `1.31` or later with its matching `$schema`, or `devPreview`; the version is preserved. An older numbered or inconsistent manifest fails before writes: offer both remedies (update `manifestVersion`/`$schema` to `1.31`+, or `--dev-preview`) and let the user choose. The published schemas support this shape; this does not establish live deployment or runtime acceptance. Open Plugin export refuses remote MCP ConnectionVault until the pinned exporter can preserve its reference.
 
 **If the server instead needs an explicit OAuth/API-key credential.** Preserve the user's `--auth-type oauth` or `api-key`; these write `OAuthPluginVault` or `ApiKeyPluginVault` rather than `ConnectionVault`. Register the credential first, either in the Teams Developer Portal (**Tools → OAuth client registration**) or by an `oauth/register` step in `m365agents.yml` — see [authentication.md](../references/wiqd-core/authentication.md). Then wire the id in:
 
@@ -672,13 +734,17 @@ plugin-owned lifecycle and these returned links.
 
 - After `create` **or `import`** → "Add a skill", "Add a connector", "Add a declarative agent".
 - After `add …` → "Add another capability", or "Validate the plugin".
-- After clean source validation → "Provision the plugin" or "Export it for Claude/Cursor". If the manifest contains `openApiConnector` or remote MCP `ConnectionVault` authorization, omit the export suggestion and explain that the pinned Open Plugin exporter cannot preserve its connector reference; source validation does not establish packaging or deployment readiness.
+- After clean source validation → stop for source-only work; otherwise suggest only the requested deployment or artifact branch, such as "Provision the plugin" or "Export it for Claude/Cursor". If the manifest contains `openApiConnector` or remote MCP `ConnectionVault` authorization, omit the export suggestion and explain that the pinned Open Plugin exporter cannot preserve its connector reference; source validation does not establish packaging or deployment readiness.
 - After personal `provision` → present both returned install/test links so
   the user can install and test the plugin; explain that sharing needs a shared
   deployment and offer preparation without starting it.
-- After shared `provision` → "Package the plugin", then "Share it" using the same
+- After shared `provision` → test or "Share it" without separate ZIP export, using the same
   project path and shared environment, subject to the readiness checkpoint above.
   Present both returned links after provisioning or sharing, using the routes above.
+- For an explicit artifact request → package/select and validate the required
+  artifact. Do not turn this alternative into a gate for ordinary test/share.
+- For source-only or explicit no-provisioning/no-ZIP work → stop at that boundary;
+  next-step suggestions never authorize executing additional lifecycle operations.
 - After `export` → tell the user **where** the output landed and that the whole directory must travel together for a lossless round trip.
 
 ## Anti-patterns
@@ -686,7 +752,7 @@ plugin-owned lifecycle and these returned links.
 - ❌ Don't scaffold a `wiqd agent` when the user asked for a **standalone plugin** — that produces an agent, not a reusable plugin.
 - ❌ Don't tell the user a **Cowork plugin** needs a different platform, SDK, or toolchain — it is the same Microsoft 365 app package this workflow builds (see Terminology). Treating a host surface as a separate product is never a reason to decline.
 - ❌ Don't hand-author component registrations — use `wiqd plugin add …` so root manifest references and component artifacts stay consistent.
-- ❌ Don't declare a plugin "ready" from source validation alone; disclose unvalidated skill/connector content and require the appropriate final-ZIP checks.
+- ❌ Don't declare a plugin artifact or service "ready" from source validation alone; disclose unvalidated skill/connector content. Require final-ZIP checks only for the applicable artifact-consuming branch.
 - ❌ Don't fall back to `wiqd agent` when `wiqd plugin --help` is unavailable — update or reinstall WIQD as described in Preflight step 2.
 - ❌ Don't `create` and then hand-copy an existing Open Plugin's files into it — use `plugin import`, which is the supported entry point and preserves round-trip data.
 - ❌ Don't promise that importing a plugin merges its capabilities into an existing agent. The supported import flow creates a new plugin project from a foreign-format source.

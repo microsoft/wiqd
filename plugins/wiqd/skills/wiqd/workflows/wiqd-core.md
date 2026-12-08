@@ -53,19 +53,19 @@ journey: |
   [Preview]
   order: 3
   primary: true
-  box-item: package
   box-item: provision
   box-item: share
+  box-item: package (optional ZIP export)
   entry: Quality bar met
   goal: Deploy the agent and share with early users
-  workflow-desc: — handles package → provision → share
+  workflow-desc: — provision if needed → test/share; export a ZIP only when needed
   exit: Agent provisioned and shared with preview audience
-  signal: Agent packaged/provisioned => **Preview** [3p]
-  plan-step: 40 | package + provision
+  signal: Agent provisioned => **Preview** [3p]
+  plan-step: 40 | provision if needed and authorized
   plan-step: 50 | share with preview users [3p]
-  readiness: Package builds successfully | wiqd plugin package
-  readiness: Preview deployment ready | package + provision completed [3p]
+  readiness: Preview deployment ready | selected deployment provisioned [3p]
   readiness: Preview audience has access | share completed for test users [3p]
+  readiness: Separate ZIP only when requested or required by the consumer | optional wiqd plugin package
 
   [Publish]
   order: 5
@@ -76,7 +76,7 @@ journey: |
   goal: Get the agent in front of users and monitor performance
   workflow-desc: for publish (3P)
   exit: Agent live in target audience, monitored
-  iteration: Real users → metrics/feedback → loop back to Build/Improve → re-package → re-publish
+  iteration: Real users → metrics/feedback → loop back to Build/Improve → update the requested deployment or artifact
   signal: Reviews done (or 3P), not published => **Publish**
   plan-step: 80 | publish [3p]
 ---
@@ -99,6 +99,21 @@ This workflow handles two core flows directly and routes to reference files for 
 1. **Create** — scaffold a brand-new agent project from a template
 2. **Edit** — modify an existing agent's capabilities, instructions, starters, actions, skills, and authentication
 3. **Other lifecycle operations** — provision, package, share, delete, open, env, show, migrate, localize → handled via reference files. Explicit validation and identified-finding repair hand off to `workflows/validation.md`.
+
+## Requested outcome boundary
+
+Source-only edits/checks stop after source validation: do not provision, package,
+export, upload or run ZIP-only validation. For authorized deploy/test/share,
+reuse a ready deployment or validate/provision when needed and authorized;
+do not add a separate `wiqd plugin package` or `wiqd plugin export` step.
+Provisioning may assemble its own internal upload package.
+
+Create/select a separate ZIP only for an explicit artifact request or a consumer
+whose verified contract needs ZIP bytes. Respect explicit no-ZIP/no-provisioning
+intent. If it conflicts with that consumer, explain and stop for authorization;
+never fall back to offline packaging, invent IDs or remove agent content.
+Report only checks actually performed, not skipped artifact checks as passed.
+Explicit artifact workflows retain their actual identity and validation gates.
 
 ## Existing-Project Lifecycle Gate — MANDATORY BEFORE ROUTING
 
