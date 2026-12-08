@@ -18,7 +18,7 @@ Run `wiqd ext list` at any time to see what's loaded in your environment.
 | [Validate](/extensions/provided/validate/) | Source, package and Marketplace validation, listing/repair helpers, plus editor diagnostics | `wiqd plugin validate`, plugin listing/repair helpers |
 | [Work IQ](/extensions/provided/workiq/) | Monitor, ask, and list deployed agents in your tenant | `wiqd agent monitor`, `ask`, `list` |
 | [Work IQ DevUI](/extensions/provided/devui/) | Launch the local Work IQ DevUI web experience for interactively testing/debugging agents | `wiqd devui` |
-| [Marketplace](/getting-started/publish-to-partner-center/) | Publisher sign-in and direct declarative-agent offer preparation, submission, updates and status | `wiqd publish pc`, Marketplace provider under `wiqd auth` |
+| [Marketplace](/getting-started/publish-to-partner-center/) | Publisher sign-in and direct offer preparation for supported plugins, submission, updates and status | `wiqd publish pc`, Marketplace provider under `wiqd auth` |
 
 Marketplace is bundled and enabled by default in the public launch build.
 Explicit extension removal or a disabled `partner-center-publishing` flag is

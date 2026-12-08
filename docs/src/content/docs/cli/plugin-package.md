@@ -25,7 +25,7 @@ wiqd plugin package [--env <name>] [--output <zip>] [--path <project>]
 | `--env`      | `local` | Environment used to resolve manifest variables   |
 | `--output`   | —       | Absolute or relative destination for the ZIP     |
 | `--path`     | `.`     | Plugin project directory                         |
-| `--offline` | off | Build a local-only devPreview connector/skill ZIP without provisioning or network |
+| `--offline` | off | Build a local-only connector/skill ZIP (`devPreview` or manifest `1.31`+) without provisioning or network |
 | `--include-file` | — | Include one regular, contained project file unchanged at the ZIP root |
 | `--prepare-for-certification` | off | Emit normal and validation connector-reference variants; alias `--prepareForCertification` |
 | `--json`     | off     | Emit the shared machine-readable result envelope |
@@ -68,9 +68,12 @@ do not remove the tenant suffix or append `_validation` yourself.
 
 ```powershell
 wiqd plugin package --env dev --prepare-for-certification --output .\dist\inventory.zip --json
-# Or an explicit local-only preview package without provisioning:
+# Or an explicit local-only package without provisioning:
 wiqd plugin package --offline --prepareForCertification --output .\dist\inventory-local.zip --json
 ```
+
+Both ZIPs keep the project's `manifestVersion` and `$schema`. Remote MCP connectors
+can use manifest `1.31` or later; OpenAPI connectors require `devPreview`.
 
 The command builds once and emits the selected primary ZIP plus a second ZIP with
 `.validation` inserted before `.zip`. With no `--output`, these are
@@ -97,11 +100,39 @@ Human output identifies both ZIPs. JSON additionally returns
 `--include-file` includes the same bytes in both artifacts. No CMS/Marketplace
 request or certification approval occurs during packaging. `--mock` refuses paired
 packaging rather than claim verified artifacts; use `--offline` without mock for
-real local ZIPs. Offline mode supports only the documented preview connector/skill
-surfaces, persists a local package GUID when needed, and does not establish server acceptance.
+real local ZIPs. Offline mode supports only the documented connector/skill
+surfaces on `devPreview` or manifest `1.31`+, validated against the matching
+bundled schema. It persists a local package GUID when needed and does not establish server acceptance.
 Offline packaging validates the reference shape without tokens, authentication,
 or network; it cannot verify the current signed-in tenant. That tenant comparison
 belongs to live certification connector creation.
+
+## Offline Cowork skill limits
+
+With `--offline`, every skill registered in the root `manifest.json#agentSkills[]` is checked
+against the documented
+[Cowork companion-file limits](/getting-started/plugin-reference/#companion-file-limits): at most
+20 companion files, 5 MB per companion file, and 10 MB of companions per skill. Every file in the
+skill folder except its root `SKILL.md` counts, including files in nested or custom directories.
+WIQD reads MB as 1,000,000 bytes, the stricter of the possible readings, because the published
+limits do not state a byte unit.
+
+Exceeding a limit produces a warning, not a failure. Packaging still succeeds and the ZIP keeps
+every file unchanged. Each warning names the skill folder and the observed count or byte size; a
+per-file warning also names the oversized file. Human output lists them under **Cowork skill limit
+warnings**, and JSON appends them to `data.warnings` after the local-only notice:
+
+```json
+"warnings": [
+  "Local-only package: no provisioning, registration, upload, or server validation was performed. Cowork/AVL acceptance is not verified.",
+  "Cowork skill 'skills/triage' has 21 companion files; Cowork documents a maximum of 20 per skill (SKILL.md excluded). Remove or consolidate companion files before upload."
+]
+```
+
+These warnings do not predict which files Cowork would reject or omit, and a package without them
+is not verified for Cowork acceptance. Normal packaging and `wiqd plugin validate --mode source` do
+not check these limits; package validation reports only what its server-side provider returns.
+Declarative-agent `agent_skills[]` folders are never checked against these Cowork limits.
 
 ## Examples
 

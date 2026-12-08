@@ -55,10 +55,10 @@ and capability collections; `show`, `list`, and `validate` derive them on every
 read without an identity/cache file. A historical `wiqd.plugin.json` is ignored
 and may be deleted manually after checking external-tool dependencies.
 
-`wiqd plugin create` pins the scaffolded manifest to `manifestVersion: "1.29"` — the numbered (GA)
-Teams schema that supports `agentSkills` (1.28) and, at 1.29, url-only `agentConnectors` (where
-`mcpToolDescription` becomes optional) — so composed capabilities validate against a stable schema
-rather than `devPreview`.
+`wiqd plugin create` uses the numbered (GA) Teams manifest version and matching `$schema` from the
+bundled toolchain (currently `1.31`) — a schema that supports `agentSkills` (1.28) and url-only
+`agentConnectors` (1.29, where `mcpToolDescription` becomes optional) — so composed capabilities
+validate against a stable schema rather than `devPreview`.
 
 That stable default remains unchanged when you add a remote MCP connector. Referencing an existing
 OpenAPI custom connector is a separate, explicitly preview-only path:
@@ -70,12 +70,12 @@ wiqd plugin add connector --kind openapi --name "Contoso Kusto" \
 ```
 
 This writes only a `ConnectionVault` logical-name pointer and updates both app-manifest version
-fields to `devPreview`. It does not create the custom connector, invent an endpoint, or treat a
-tentative numbered manifest version as supported.
+fields to `devPreview`, because the published 1.31 schema does not define `openApiConnector`. It
+does not create the custom connector or invent an endpoint.
 
-Local devPreview packaging supports
-`agentConnectors[].toolSource.openApiConnector` and remote MCP connectors using `ConnectionVault`,
-preserving their fields without changing the source manifest. Local packaging success does not
+Local packaging supports remote MCP `ConnectionVault` connectors on `devPreview` or manifest
+`1.31`+, and `agentConnectors[].toolSource.openApiConnector` on `devPreview`, preserving their
+fields without changing the source manifest. Local packaging success does not
 guarantee server-side acceptance.
 Package validation needs a built ZIP selected with `--package-file`; use
 `wiqd plugin validate --mode package --package-file "<zip>"`. Preserve the

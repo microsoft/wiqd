@@ -1,11 +1,13 @@
 ---
 title: wiqd publish pc
-description: Reference for direct declarative-agent publishing to Partner Center, including update selectors, consent, authentication limits, and errors.
+description: Reference for direct publishing of supported app packages to Partner Center, including update selectors, consent, authentication limits, and errors.
 ---
 
 # wiqd publish pc
 
-Prepares and submits supported declarative-agent packages for Partner Center certification. The public launch branch targets `@microsoft/wiqd` 0.25.0 with Marketplace bundled and enabled by default; confirm the installed artifact with `wiqd --version`, `wiqd ext list`, and command help. Explicit removal/disablement is respected. For enrollment, exact-ZIP validation, and sign-in, see [Publish to Partner Center](/getting-started/publish-to-partner-center/).
+Prepares and submits your supported app package for Partner Center certification. For the plugin project layout and its relationship to the upload ZIP, see [What gets packaged and published](/getting-started/publish-to-partner-center/#what-gets-packaged-and-published).
+
+The public launch branch targets `@microsoft/wiqd` 0.25.0 with Marketplace bundled and enabled by default; confirm the installed artifact with `wiqd --version`, `wiqd ext list`, and command help. Explicit removal/disablement is respected. For enrollment, exact-ZIP validation, and sign-in, see [Publish to Partner Center](/getting-started/publish-to-partner-center/).
 
 ## Synopsis
 

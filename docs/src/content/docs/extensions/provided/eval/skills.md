@@ -19,9 +19,9 @@ The Eval workflow covers the **Improve** stage of the agent journey, after the m
 
 ## Trigger phrases
 
-Saying any of these in Copilot Chat routes the orchestrator into the Eval workflow:
+“Check my agent” runs [source validation](/cli/plugin-validate/) and can offer to repair an error. It does not need a dataset or callable tools. To evaluate how the agent answers, use one of these Eval requests:
 
-> evaluate my agent · test my agent · run my evals · run my tests · check my agent · is my agent correct · my agent isn't working · generate evals · propose eval updates · analyze eval results · modify evals · edit evals · weaken evals · delete evals
+> evaluate my agent · test my agent · run my evals · run my tests · is my agent correct · my agent isn't working · generate evals · propose eval updates · analyze eval results · modify evals · edit evals · weaken evals · delete evals
 
 ## Where Eval sits in the journey
 

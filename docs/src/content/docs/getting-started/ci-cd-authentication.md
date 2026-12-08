@@ -25,6 +25,9 @@ These modes support core-backed `wiqd plugin provision`, `wiqd plugin publish`, 
 `wiqd plugin share`, and corresponding plugin lifecycle operations. Refresh-token
 mode additionally supports `wiqd publish pc`; username/password mode does not.
 Work IQ, eval, and other extension-owned drivers retain their own credentials.
+The [StoreOps connector audit](/cli/plugin-validate/) can compare its separate
+Cowork session with the authenticated Core package inspection in the same
+process. It does not use a configured email or an independent CI login as proof.
 
 ## Configure a Trusted Pipeline
 

@@ -1,6 +1,6 @@
 ---
 title: Partner Center publishing overview
-description: Prepare and submit a verified declarative-agent package with separate submission consent.
+description: Prepare and submit a verified, supported app package with separate submission consent.
 ---
 
 # Publish to Partner Center
@@ -16,6 +16,9 @@ default in the public CLI. Partner Center still owns enrollment, certification
 and store publication. A successful API job or accepted submission is not
 certification or a Live listing.
 
+Direct publishing supports plugins that contain a declarative agent.
+Standalone skill/connector-only plugins use Partner Center portal submission.
+
 If Marketplace has been removed or `partner-center-publishing` is disabled,
 direct commands are absent. Use Partner Center's portal instead, or deliberately
 restore the extension/flag yourself. WIQD does not silently reverse that choice.
@@ -25,7 +28,7 @@ Check installed command help for the exact available surface.
 
 Complete Partner Center enrollment, organization verification, publisher profile
 and access to the Microsoft 365 and Copilot program first. From the intended
-agent project, sign in in a real terminal:
+plugin project, sign in in a real terminal:
 
 ```bash
 wiqd auth login --interactive

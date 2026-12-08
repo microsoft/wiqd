@@ -34,6 +34,17 @@ standard convention:
 See [Exit codes & output](/concepts/exit-codes-output/) for the full
 contract.
 
+For [`wiqd changelog`](#wiqd-changelog), a missing single version (explicit
+`--version`, or the installed version by default) exits `1` and reports the
+versions available in the installed changelog. With `--json`, this is an error
+envelope, not a successful empty result. By contrast, a `--from`/`--to` range
+with no matching releases exits `0`; JSON contains an empty `releases` array.
+Both queries are offline and only inspect the changelog shipped with the installed
+package; unreleased notes do not substitute for a missing release.
+An existing maintenance-release section without bullet entries is still a valid
+version: lookup exits `0`, JSON returns `entries: []`, and the version remains
+available in version lists and matching ranges.
+
 ## Host plugin lifecycle
 
 Copilot and Claude plugins are managed by their native marketplaces, independently
@@ -153,6 +164,8 @@ per-command tables below.
 | Command | Extension | Description |
 | --- | --- | --- |
 | [`wiqd auth`](#wiqd-auth) | wiqd (core) | Manage authentication for wiqd and its extensions |
+| [`wiqd auth compare-cowork`](#wiqd-auth-compare-cowork) | wiqd Core | Check if the signed-in Core and Cowork sessions use the same account and tenant without disclosing either identity. |
+| [`wiqd auth compare-workiq`](#wiqd-auth-compare-workiq) | wiqd Core | Check whether Core and Work IQ will use the same account and effective tenant for live agent validation. |
 | [`wiqd auth login`](#wiqd-auth-login) | wiqd (core) | Sign in to all active auth providers (requires a terminal) |
 | [`wiqd auth logout`](#wiqd-auth-logout) | wiqd (core) | Sign out of wiqd services |
 | [`wiqd auth status`](#wiqd-auth-status) | wiqd (core) | Show authentication status |
@@ -262,8 +275,8 @@ per-command tables below.
 
 | Command | Extension | Description |
 | --- | --- | --- |
-| [`wiqd marketplace`](#wiqd-marketplace) | wiqd (core) | Install the public WIQD plugin through a supported host's native marketplace. |
-| [`wiqd marketplace setup`](#wiqd-marketplace-setup) | wiqd Core | Install the public wiqd@wiqd plugin from microsoft/wiqd, or keep a verified existing public Copilot installation. This does not configure your complete WIQD environment. |
+| [`wiqd marketplace`](#wiqd-marketplace) | wiqd (core) | Install the public WIQD plugin or OpenCode skill through supported host integrations. |
+| [`wiqd marketplace setup`](#wiqd-marketplace-setup) | wiqd Core | Set up the public WIQD plugin or OpenCode wiqd skill from microsoft/wiqd, or keep a supported existing installation. This does not configure your complete WIQD environment. |
 
 **wiqd plugin**
 
@@ -293,11 +306,11 @@ per-command tables below.
 | [`wiqd plugin preview`](#wiqd-plugin-preview) | Validation & LSP | Preview plugin resources. |
 | [`wiqd plugin preview market-listing`](#wiqd-plugin-preview-market-listing) | Validation & LSP | Generate a read-only HTML review of an existing valid listing and its local media. Supports legacy listings without recollection; no package, AI or validation execution. |
 | [`wiqd plugin provision`](#wiqd-plugin-provision) | wiqd Core | Provision a plugin to an environment after validating bundled DA skill and Worker references. Requires Microsoft 365 sign-in; use `wiqd auth login --interactive`. |
-| [`wiqd plugin provision package`](#wiqd-plugin-provision-package) | wiqd Core | Prepare or personally sideload a final DA or supported MCP connector ZIP without a source project. |
+| [`wiqd plugin provision package`](#wiqd-plugin-provision-package) | wiqd Core | Prepare or personally sideload a final DA, original connector package or supported MCP test host. |
 | [`wiqd plugin publish`](#wiqd-plugin-publish) | wiqd Core | Submit a provisioned plugin or final ZIP to the tenant organization app catalog for administrator approval. Requires Microsoft 365 sign-in; use `wiqd auth login --interactive`. |
 | [`wiqd plugin remove`](#wiqd-plugin-remove) | wiqd Core | Remove plugin access. |
 | [`wiqd plugin remove access`](#wiqd-plugin-remove-access) | wiqd Core | Remove plugin usage or existing shared-access grants. This is not title co-owner removal. |
-| [`wiqd plugin repair`](#wiqd-plugin-repair) | Validation & LSP | Repair plugin artifacts. |
+| [`wiqd plugin repair`](#wiqd-plugin-repair) | Validation & LSP | Apply supported AI fixes to the validated inputs. In a direct terminal, use --review to confirm the proposed edits first. Copilot chat keeps its approval flow. |
 | [`wiqd plugin repair package`](#wiqd-plugin-repair-package) | Validation & LSP | Apply explicit hash-bound replacements to a new ZIP without a source project. Preserves the original; does not validate or publish. |
 | [`wiqd plugin reset`](#wiqd-plugin-reset) | wiqd Core | Reset plugin state. |
 | [`wiqd plugin reset environment`](#wiqd-plugin-reset-environment) | wiqd Core | Reset a plugin environment and its optional .user sidecar. |
@@ -319,7 +332,7 @@ per-command tables below.
 | [`wiqd publish`](#wiqd-publish) | wiqd (core) | Publish prepared packages to a registry or marketplace |
 | [`wiqd publish pc`](#wiqd-publish-pc) | Partner Center Publishing Foundation | Run the real preflight, Draft preparation, and submission flow in order. Requires --interactive with separate typed submission authorization, or --authorize-submit for unattended submission; Draft confirmation is supplied internally to the composed preparation stage. |
 | [`wiqd publish pc access`](#wiqd-publish-pc-access) | Partner Center Publishing Foundation | Show static Marketplace publisher setup guidance; WIQD cannot verify publishing readiness at this time. |
-| [`wiqd publish pc init`](#wiqd-publish-pc-init) | Partner Center Publishing Foundation | Scaffold or read partner-center.json for this project; optionally verifies --product-id against the real Product. |
+| [`wiqd publish pc init`](#wiqd-publish-pc-init) | Partner Center Publishing Foundation | Scaffold or read partner-center.json; optionally import an explicit validation listing locally, or verify --product-id against the real Product. |
 | [`wiqd publish pc preflight`](#wiqd-publish-pc-preflight) | Partner Center Publishing Foundation | Read the real Product/resource-tree and classify the proposed change (listing-only vs. package/version impact). |
 | [`wiqd publish pc prepare`](#wiqd-publish-pc-prepare) | Partner Center Publishing Foundation | Create/update the real Draft: configure listing fields, upload package/assets via MCP, and record the Product ID locally. |
 | [`wiqd publish pc resume`](#wiqd-publish-pc-resume) | Partner Center Publishing Foundation | Show a synthetic resume result; no operation is read, reconciled, or continued. |
@@ -427,7 +440,7 @@ wiqd agent add auth [options]
 | `--operations <value>` | Plugin function IDs to secure (comma-separated; inferred when only one is available) |
 | `--auth-type <value>` | Authentication type (choices: "bearer-token", "api-key", "oauth", "microsoft-entra", default: "bearer-token") |
 | `--api-key-in <value>` | API-key location (used only with --auth-type api-key) (choices: "header", "query", default: "header") |
-| `--api-key-name <value>` | API-key header or query parameter name (required for api-key auth) |
+| `--api-key-name <value>` | API-key header or query parameter name (required for api-key auth). The Authorization header is not supported for api-key auth; use --auth-type bearer-token to send the key as a bearer token |
 | `--api-key <value>` | Optional API-key or bearer credential; omitted values are added as environment placeholders |
 | `--openapi-spec <value>` | OpenAPI spec path used to resolve the selected operations |
 | `--authorization-url <value>` | OAuth authorization URL |
@@ -650,8 +663,42 @@ wiqd auth <command>
 
 ```bash
 wiqd auth
-wiqd auth login
+wiqd auth compare-cowork
 wiqd auth --help
+```
+
+### wiqd auth compare-cowork
+
+Check if the signed-in Core and Cowork sessions use the same account and tenant without disclosing either identity.
+
+**Extension:** wiqd Core
+
+```bash
+wiqd auth compare-cowork
+```
+
+**Examples**
+
+```bash
+wiqd auth compare-cowork
+wiqd auth compare-cowork --json
+```
+
+### wiqd auth compare-workiq
+
+Check whether Core and Work IQ will use the same account and effective tenant for live agent validation.
+
+**Extension:** wiqd Core
+
+```bash
+wiqd auth compare-workiq
+```
+
+**Examples**
+
+```bash
+wiqd auth compare-workiq
+wiqd auth compare-workiq --json
 ```
 
 ### wiqd auth login
@@ -1653,7 +1700,7 @@ wiqd feedback submit --json
 
 ## wiqd marketplace
 
-Install the public WIQD plugin through a supported host's native marketplace.
+Install the public WIQD plugin or OpenCode skill through supported host integrations.
 
 **Extension:** wiqd (core)
 
@@ -1671,7 +1718,7 @@ wiqd marketplace --help
 
 ### wiqd marketplace setup
 
-Install the public wiqd@wiqd plugin from microsoft/wiqd, or keep a verified existing public Copilot installation. This does not configure your complete WIQD environment.
+Set up the public WIQD plugin or OpenCode wiqd skill from microsoft/wiqd, or keep a supported existing installation. This does not configure your complete WIQD environment.
 
 **Extension:** wiqd Core
 
@@ -1683,9 +1730,9 @@ wiqd marketplace setup [options]
 
 | Option | Description |
 | --- | --- |
-| `--host <value>` | Select one supported host: copilot, claude, or codex (default: detect all). Codex requires an existing CODEX_HOME profile. |
+| `--host <value>` | Select one supported host: copilot, claude, codex, opencode, or antigravity (default: detect all). Codex requires an existing CODEX_HOME profile. |
 | `--marketplace <value>` | Public acquisition source (default and only accepted value: microsoft/wiqd) |
-| `--dry-run` | Inspect native state and report planned actions without changing it (default: false) |
+| `--dry-run` | Inspect host state and report planned actions without downloading or changing content (default: false) |
 
 **Examples**
 
@@ -1803,8 +1850,8 @@ wiqd plugin add connector [options]
 | `--kind <value>` | Connector kind (choices: "remote-mcp", "openapi", default: "remote-mcp") |
 | `--url <value>` | Remote MCP server https:// URL (required for remote-mcp) |
 | `--tool-description <value>` | Existing tool-description file, relative to appPackage/ |
-| `--auth-type <value>` | Remote MCP authorization type (omission with a reference uses devPreview-only ConnectionVault; otherwise none) (choices: "none", "oauth", "api-key", "dcr") |
-| `--auth-reference-id <value>` | Existing connector reference (devPreview-only ConnectionVault when auth-type is omitted), explicit MCP credential reference, or OpenAPI logical name |
+| `--auth-type <value>` | Remote MCP authorization type (omission with a reference uses ConnectionVault, which needs manifest 1.31+ or devPreview; otherwise none) (choices: "none", "oauth", "api-key", "dcr") |
+| `--auth-reference-id <value>` | Existing connector reference (ConnectionVault when auth-type is omitted; manifest 1.31+ or devPreview), explicit MCP credential reference, or OpenAPI logical name |
 | `--dev-preview` | Explicitly move the manifest to devPreview for OpenAPI or inferred remote MCP ConnectionVault |
 | `-f, --folder <value>` | Plugin project folder (defaults to CWD) |
 
@@ -2242,7 +2289,7 @@ wiqd plugin package [options]
 | --- | --- |
 | `--prepare-for-certification` | Emit primary references without the tenant suffix and .validation.zip references with the full returned ID; both output paths must be new |
 | `--prepareForCertification` | Alias for --prepare-for-certification |
-| `--offline` | Build a local-only devPreview connector/skill ZIP; automatically persist a local package ID without provisioning (default: false) |
+| `--offline` | Build a local-only connector/skill ZIP (devPreview or manifest 1.31+); automatically persist a local package ID without provisioning (default: false) |
 | `--env <value>` | Environment to resolve variables from; output label only with --offline (default: "local") |
 | `--output <value>` | Output path for the zip package |
 | `--include-file <value>` | Include one regular project file unchanged at the ZIP root |
@@ -2290,12 +2337,13 @@ wiqd plugin preview market-listing [options]
 | --- | --- |
 | `--agent-folder <value>` | Workspace for .validate/reviews; defaults to reading its .validate/listing.json |
 | `--listing-file <value>` | Explicit existing listing JSON to review without modifying it or its assets |
+| `--verify-preview <value>` | Check current listing and media against this exact previously displayed previewPath instead of creating a new HTML review |
 
 **Examples**
 
 ```bash
 wiqd plugin preview market-listing --agent-folder <value>
-wiqd plugin preview market-listing --agent-folder <value> --listing-file <value>
+wiqd plugin preview market-listing --agent-folder <value> --listing-file <value> --verify-preview <value>
 wiqd plugin preview market-listing --agent-folder <value> --json
 ```
 
@@ -2326,7 +2374,7 @@ wiqd plugin provision --help
 
 ### wiqd plugin provision package
 
-Prepare or personally sideload a final DA or supported MCP connector ZIP without a source project.
+Prepare or personally sideload a final DA, original connector package or supported MCP test host.
 
 **Extension:** wiqd Core
 
@@ -2338,14 +2386,20 @@ wiqd plugin provision package [options]
 
 | Option | Description |
 | --- | --- |
-| `--package-file <value>` | Final DA or supported single-MCP connector ZIP |
+| `--package-file <value>` | Final DA or connector package ZIP |
 | `--output <value>` | Private preparation directory |
+| `--packaged-da` | Use the declared DA from the unchanged ZIP, including when a root connector is also present |
+| `--original-connector` | Personally install the original root tool connector package unchanged; do not generate a DA host |
 | `--connector-auth-type <value>` | Explicit anonymous selection only for omitted connector authorization (choices: "None") |
-| `--dry-run` | Prepare locally without authentication or installation |
+| `--dry-run` | Prepare locally without installation; no authentication unless --inspect-identity is supplied |
 | `--reconcile` | Read retained sideload status without another upload |
 | `--preparation-sha256 <value>` | Require the exact preparation-record hash |
+| `--inspect-identity` | With --dry-run, check the signed-in Core account for a prepared DA and return an identity binding |
+| `--expected-identity <value>` | Require the account and tenant bound to this DA preparation by --inspect-identity |
 | `--expected-tenant <value>` | Require the currently signed-in tenant |
 | `--expected-account <value>` | Require the currently signed-in account |
+| `--install-if-missing <value>` | With --original-connector, check current Cowork absence and allow one personal upload for this live validation run UUID |
+| `--previous-acquisition <value>` | With --install-if-missing, also require the previously reused T_ acquisition ID to be absent in both catalog views |
 
 **Examples**
 
@@ -2435,19 +2489,32 @@ wiqd plugin remove access --json
 
 ### wiqd plugin repair
 
-Repair plugin artifacts.
+Apply supported AI fixes to the validated inputs. In a direct terminal, use --review to confirm the proposed edits first. Copilot chat keeps its approval flow.
 
 **Extension:** Validation & LSP
 
 ```bash
-wiqd plugin repair <command>
+wiqd plugin repair [options] <command>
 ```
+
+**Options**
+
+| Option | Description |
+| --- | --- |
+| `--mode <value>` | Required. Exact validation scope; no default. (choices: "source", "package", "marketplace") |
+| `--validation-report <value>` | Required. Exact completed validation JSON. Standalone repair needs a locally bound plugin validate --json result. |
+| `--ai-mode <value>` | Terminal proposals: auto (default) or copilot sends bounded field context to Copilot immediately. Off makes no model call. (choices: "auto", "copilot", "off") |
+| `--review` | Direct terminal only: inspect proposed edits and choose whether to apply them. Without this flag, supported edits are applied automatically. |
+| `--package-output <value>` | Package: export a new ZIP; omit for guarded replacement of the confirmed original. Required for ZIP-changing Marketplace repairs only. |
+| `--path <value>` | Bound source project or confirmed source-backed build project. |
+| `--env <value>` | Bound source environment or confirmed build environment. |
+| `--listing-file <value>` | Confirmed working Marketplace listing, not a retained report copy. |
 
 **Examples**
 
 ```bash
-wiqd plugin repair
-wiqd plugin repair package
+wiqd plugin repair --mode source --validation-report <value>
+wiqd plugin repair --mode source --validation-report <value> --ai-mode auto --package-output <value>
 wiqd plugin repair --help
 ```
 
@@ -2591,6 +2658,7 @@ wiqd plugin validate [options]
 | `--env <value>` | Project environment context; does not select a marketplace package (default: "local") |
 | `--package-file <value>` | Exact ZIP to audit, relative to CWD; otherwise require one appPackage/build/*.zip |
 | `--listing-file <value>` | Package-bound AppSource listing evidence JSON |
+| `--browser-path <value>` | Absolute local Edge, Chrome or Chromium executable for this Marketplace invocation; no automatic fallback or AI replay |
 | `--ai-mode <value>` | StoreOps AI evidence mode (default auto; off still permits deterministic network checks) (choices: "auto", "copilot", "off") |
 | `--ai-timeout <value>` | Planner and independent audit acquisition/AI budgets in seconds, 1–1200 each (default 240); collection is separately bounded |
 | `--ai-evidence-file <value>` | Request-bound AI evidence JSON; requires --ai-mode off |
@@ -2598,6 +2666,11 @@ wiqd plugin validate [options]
 | `--functional-timeout <value>` | Overall functional collection budget in seconds, 1–900 (default 180); requires --agent-id and marketplace |
 | `--functional-request-timeout <value>` | Per-request collection timeout in seconds, 1–900 (default 60); requires --agent-id and marketplace, bounded by the overall budget |
 | `--connector-plan-file <value>` | Use a reviewed, package-bound read-only operation and concrete public or synthetic-fixture inputs; requires --agent-id and marketplace |
+| `--cowork-test-file <value>` | Explicit package-bound reviewed Cowork diagnostic; default connectors disabled, approvals denied, not an enforced read-only sandbox (marketplace only) |
+| `--cowork-evidence-file <value>` | Replay protected Cowork diagnostic evidence without target calls (marketplace only) |
+| `--connector-inventory-file <value>` | Include a package-bound operation-name inventory in the Marketplace report; does not select or run tools |
+| `--cowork-transcript-file <value>` | Local native transcript for metadata page counts or a public MCP lookup; requires Cowork evidence replay and --ai-mode off |
+| `--cowork-assessment-file <value>` | Bound independent current-host per-tool judgments; requires Cowork evidence replay and --ai-mode off |
 | `--connector-scenario <value>` | Approve one bounded public-example read-only connector test using existing access; requires --agent-id and marketplace, never signs in or modifies data (choices: "public-example") |
 | `--functional-batch` | Collect independent conversational questions in one shared structured request; requires --agent-id and marketplace, with no retry or fallback |
 | `--functional-batch-allow-duplicate-json` | Allow two identical complete batch JSON documents, preserving raw evidence and marking normalization; requires --functional-batch (default off) |
@@ -2725,7 +2798,7 @@ wiqd publish pc access --json
 
 ### wiqd publish pc init
 
-Scaffold or read partner-center.json for this project; optionally verifies --product-id against the real Product.
+Scaffold or read partner-center.json; optionally import an explicit validation listing locally, or verify --product-id against the real Product.
 
 **Extension:** Partner Center Publishing Foundation
 
@@ -2740,6 +2813,7 @@ wiqd publish pc init [options]
 | `--path <value>` | Project context (default .). |
 | `--listing <value>` | Destination partner-center.json path (default partner-center.json); scaffolded if absent. |
 | `--product-id <value>` | Canonical product/<GUID> binding; verified with a real REST read. |
+| `--validation-folder <value>` | Directory containing listing.json and local assets to reuse. Local-only; preserves existing values and reports unresolved choices. Cannot combine with --product-id. |
 
 **Examples**
 

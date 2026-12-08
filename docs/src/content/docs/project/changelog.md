@@ -2,6 +2,45 @@
 title: Changelog
 ---
 
+## 1.3.0 — 2026-12-08
+
+> **General availability.** This is a stable release of wiqd.
+
+### Features
+
+- render external Marketplace policy evidence
+- add installer-driven OpenCode skills support
+- add installer-driven OpenCode support
+- support DCR for MCP connector add
+- connector cowork validation
+- accept GA 1.31 manifests for remote MCP ConnectionVault
+- reuse saved validation listings
+- support Antigravity public plugin setup
+- prompt for EULA consent without streaming installer logs
+- support unattended compliance setup and PDF reports
+- apply report-bound plugin repairs and verify outputs
+
+### Fixes
+
+- prevent false missing compatibility metadata errors in M365
+- resolve OpenCode integration conflicts with main
+- preserve fx-core manifests and backport tar security fixes
+- discover stable PowerShell when PATH omits pwsh
+- honor persisted banner preference
+- report missing single versions as errors
+- include current values in flag list JSON
+- address listing reuse review findings
+- make separate ZIP packaging optional
+- correct source-only validation regressions
+- close optional ZIP review gaps
+- verify deployments with host-owned handlers
+- upgrade the Eval CLI to 1.19.0
+- parse dotenv deployment bindings correctly
+- warn when offline Cowork skills exceed companion-file limits
+- reject API-key auth on the Authorization header
+- honor tenant selection in core login
+- honor tenant selection in Microsoft 365 core
+
 ## 1.2.0 — 2026-12-01
 
 > **General availability.** This is a stable release of wiqd.

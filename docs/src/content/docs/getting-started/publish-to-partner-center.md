@@ -1,11 +1,11 @@
 ---
 title: Publish to Partner Center
-description: Publish a declarative-agent package to Partner Center, from enrollment and verification through certification and the Microsoft 365 Copilot Agent Store.
+description: Publish a plugin to Partner Center, from enrollment and verification through certification and the Microsoft Plugin Registry.
 ---
 
 # Publish to Partner Center
 
-You've built your declarative agent and tried it with early users. Now you want everyone to be able to find it. `wiqd publish pc` takes your supported declarative-agent package from your project folder to Partner Center. It creates the offer, fills in the Draft, uploads your package, logo, and screenshots, and, with separate authorization, sends it to certification. Use status to follow progress; acceptance is not a guarantee of certification or Live publication. Standalone skill/connector-only plugins still use portal submission.
+You've built your plugin and tried it with early users. Now you want everyone to be able to find it. `wiqd publish pc` takes your supported app package from your plugin project folder to Partner Center. It creates the offer, fills in the Draft, uploads your app package, logo, and screenshots, and, with separate authorization, sends it to certification. Use status to follow progress; acceptance is not a guarantee of certification or Live publication.
 
 **wiqd prepares, uploads, submits, and tracks your offer. Partner Center verifies your account and certifies your plugin.**
 
@@ -24,7 +24,7 @@ token and never open sign-in UI.
 
 ## Interactive publishing flow
 
-![Partner Center lane: enroll, get verified, Microsoft 365 and Copilot program ready. wiqd lane: auth login, pc init, pc preflight, pc prepare with --yes, pc submit where you type submit, pc status. Microsoft lane: certification, Live, Agent Store. A rejection loops back through pc update.](publish-to-partner-center-assets/how-it-works.svg)
+![Partner Center lane: enroll, get verified, Microsoft 365 and Copilot program ready. wiqd lane: auth login, pc init, pc preflight, pc prepare with --yes, pc submit where you type submit, pc status. Microsoft lane: certification, Live, Microsoft Plugin Registry. A rejection loops back through pc update.](publish-to-partner-center-assets/how-it-works.svg)
 
 1. **Enroll and get verified** in Partner Center. This happens in the portal, not in wiqd.
 2. **Sign in** with `wiqd auth login --interactive`. The first time, this creates `partner-center.json` in your project.
@@ -33,9 +33,9 @@ token and never open sign-in UI.
 5. **Prepare the Draft** with `wiqd publish pc prepare --yes`.
 6. **Submit for certification** with `wiqd publish pc submit --product-id product/<GUID> --yes --interactive`. You type `submit` to confirm.
 7. **Track it** with `wiqd publish pc status`.
-8. **Find it in the Agent Store** once it's certified and Live.
+8. **Find it in the Microsoft Plugin Registry** once it's certified and Live.
 
-In short: **enroll → sign in → init → preflight → prepare → submit → status → Agent Store**.
+In short: **enroll → sign in → init → preflight → prepare → submit → status → Microsoft Plugin Registry**.
 For unattended publishing, follow [Path 3](#path-3-publish-from-a-cicd-pipeline)
 instead of adapting these interactive steps.
 
@@ -111,6 +111,25 @@ More on Microsoft Learn: [Open a developer account](https://learn.microsoft.com/
 5. **You have your listing details:** a privacy policy URL, an `https://` support page, terms (`standardMicrosoft` or your own), and release notes for reviewers (1 to 2,500 characters). Decide whether your plugin needs a separate service purchase or has in-app purchases. Partners have to answer this one explicitly.
 6. **Your project is in a local folder that isn't synced.** wiqd keeps a lock in `.wiqd/partner-center/`, and OneDrive can break it (`PC_RESERVATION_LOST`).
 
+### What gets packaged and published
+
+Your **plugin** is what you're building. Its **app package** is the ZIP you validate
+and upload to Partner Center, not the entire project folder or just an agent component.
+The [plugin package anatomy](/getting-started/plugin-reference/#package-anatomy)
+describes the source layout:
+
+| Project path | Role in publishing |
+| --- | --- |
+| `appPackage/manifest.json` | Root app manifest describing the plugin and its components. Its `name.short` supplies the default offer title. |
+| `appPackage/color.png`, `appPackage/outline.png` | App icons included in the app package, separate from your store listing logo. |
+| Other files under `appPackage/` | Component manifests, instructions, skills, and other resources referenced by the plugin. See the package anatomy for which files apply. |
+| `m365agents.yml`, `env/.env.<env>` | Project lifecycle configuration and environment values used when building the app package. |
+| `partner-center.json` | Publisher binding and store listing configuration, separate from the root app manifest. |
+
+Run publishing commands from the **plugin project root**, not from `appPackage/`
+or a component folder. Build the app package with `wiqd plugin package`, validate
+that exact ZIP, and pass the same ZIP with `--package` as shown below.
+
 ## Path 1: Publish it conversationally
 
 Open GitHub Copilot CLI in your plugin project and tell wiqd what you want. It runs the checks, explains what it finds, and stops for your OK before anything changes in Partner Center.
@@ -140,8 +159,8 @@ and guide me to review and submit the updated Draft in Partner Center.
 | --- | --- |
 | **"Publish this plugin to Partner Center."** | Checks that `publish pc` is on, and that you're in a plugin project with a `name.short`. |
 | | Asks **you** to run `wiqd auth login --interactive --tenant <seller-tenant-guid>`. Sign-in is yours. |
-| | Runs `wiqd publish pc init`. It never prints your hide key. |
-| **"Help me fill it in."** | Walks you through each placeholder in `partner-center.json`: title, description, categories, legal URLs, logo, and screenshots. |
+| | If you've already supplied a listing, imports its exact directory with `pc init --validation-folder`. Otherwise runs ordinary `pc init`. It never prints your hide key. |
+| **"Help me fill it in."** | Reuses compatible saved descriptions, links and images, explains any conflicts, and asks only for missing or incompatible publishing details. Without a saved listing, walks you through the placeholders. |
 | **"Is it ready?"** | Runs source validation, builds a final ZIP, requires package validation to pass, then runs preflight with that same `--package` and approved `--release-notes`. Marketplace policy findings are advisory. |
 | **"Looks good, prepare it."** | For a fresh offer, runs `wiqd publish pc prepare --yes` with that exact ZIP and release notes after your OK, and shows you what it uploaded. Existing/rejected offers use [update](#update-an-existing-or-rejected-offer). |
 | | Hands you the exact `submit` command. **You** run it and type `submit`. |
@@ -157,6 +176,20 @@ and guide me to review and submit the updated Draft in Partner Center.
 | Submission | You run `submit` and type `submit` | You run `submit` and type `submit` |
 
 ## Path 2: Publish interactively with the CLI
+
+**Already supplied a validation listing?** After sign-in, use
+`wiqd publish pc init --path "<project>" --validation-folder "<listing-directory>" --json`.
+The source directory contains `listing.json` (schema 1.0 or 1.1) and its local
+PNG images; `--path` still selects your publishing project. No newest-run guessing:
+use the exact retained or collected directory for this agent.
+
+Read `data.result.import` for reused fields, preserved values, conflicts and gaps.
+Existing fields—including empty arrays and apparent placeholders—are not replaced.
+Confirm one locale and resolve legal mode, release notes, a future publishing
+timestamp and screenshot captions; collection does not answer these automatically.
+Import copies only needed media and leaves the source unchanged. It does not
+authenticate, build/validate a package, accept terms, upload or submit.
+Use `--product-id` separately if adopting an existing offer.
 
 Run these from your plugin project folder:
 
@@ -201,7 +234,7 @@ Save the `productId` from `prepare` and the `jobId` from `submit`. You'll need t
 `submit` returns `published: false`. That's expected. `published` is only `true` once wiqd sees the offer Live. Use `pc status` to check, and don't rerun `submit`. A repeat `submit` reports on the original submission and won't double-submit.
 :::
 
-**Which package goes out?** Keep the validated ZIP unchanged and pass it explicitly to both commands. Without `--package`, `preflight` and `prepare` each build fresh bytes from `--package-env` (default `local`); these are not automatically the ZIP you validated. Revalidate whenever the ZIP changes. Marketplace policy checks are advisory; package validation passing is the hard gate, not a certification guarantee.
+**Which app package goes out?** Keep the validated ZIP unchanged and pass it explicitly to both commands. Without `--package`, `preflight` and `prepare` each build fresh bytes from `--package-env` (default `local`); these are not automatically the ZIP you validated. Revalidate whenever the ZIP changes. Marketplace policy checks are advisory; package validation passing is the hard gate, not a certification guarantee.
 
 <a id="marketplace-authentication-in-automation"></a>
 
@@ -278,7 +311,7 @@ run the direct Partner Center command:
 export CI_ENABLED=true
 export M365_TENANT_ID=<seller-tenant-guid>
 export M365_REFRESH_TOKEN=<injected-secret>
-wiqd publish pc --path ./agent-project --package ./release.zip --release-notes "Approved release." --authorize-submit --json
+wiqd publish pc --path ./plugin-project --package ./release.zip --release-notes "Approved release." --authorize-submit --json
 ```
 
 Here `release.zip` is inside the selected project. Commands silently acquire
@@ -295,7 +328,7 @@ Marketplace session instead. Do not copy those caches or export them as artifact
 ## After you submit
 
 1. **Wait for certification.** Microsoft runs automated checks and a manual review. AI-powered plugins get extra review for responsible AI and data handling. Follow along in Partner Center, or with `wiqd publish pc status --job-id <job-id> --watch`. If `--watch` times out with `PC_VERIFICATION_PENDING`, that's not a rejection. Check again later.
-2. **Find it in the Agent Store.** Once it's Live, open the [Microsoft 365 Copilot Agent Store](https://copilot.cloud.microsoft/chat/agentstore), find your plugin, and add it.
+2. **Find it in the Microsoft Plugin Registry.** Once it's Live, open the [Microsoft Plugin Registry](https://copilot.cloud.microsoft/plugins), find your plugin, and add it. You can also browse the public plugin catalog at [aka.ms/plugins](https://aka.ms/plugins).
 
 ## Update an existing or rejected offer
 
@@ -374,13 +407,13 @@ See the [full list in the CLI reference](/cli/publish-pc/#common-errors).
 Pick the path that matches who should get your plugin.
 :::
 
-![Who should get your plugin? Just me or testers: wiqd plugin share. My organization: wiqd plugin publish --env. Everyone, publicly: wiqd publish pc, through certification to the Agent Store.](publish-to-partner-center-assets/which-path.svg)
+![Who should get your plugin? Just me or testers: wiqd plugin share. My organization: wiqd plugin publish --env. Everyone, publicly: wiqd publish pc for supported plugins; Microsoft decides certification.](publish-to-partner-center-assets/which-path.svg)
 
 | Who gets it | Command | What happens |
 | --- | --- | --- |
 | You and a few testers | `wiqd plugin share` | Shared with named users or your tenant. No catalog, no certification. |
 | Your organization | `wiqd plugin publish --env <env>` | Submitted to your org's app catalog for your admin to approve. |
-| Everyone, with a supported declarative-agent package | `wiqd publish pc` | Submitted for certification; Microsoft decides certification and store publication. |
+| Everyone, with a supported app package | `wiqd publish pc` | Submitted for certification; Microsoft decides certification and store publication. |
 
 ## Where wiqd stops
 

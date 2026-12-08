@@ -14,8 +14,12 @@ WIQD supports two alternative installation paths:
 
 | Path                     | Start here when                                                              | Installs                                                                                 |
 | ------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **Plugin-first agentic** | You want to begin in GitHub Copilot CLI or Claude Code                       | The public WIQD plugin from Awesome Copilot or [`microsoft/wiqd`](https://github.com/microsoft/wiqd) |
+| **Plugin-first agentic** | You want to begin in GitHub Copilot CLI, Claude Code, or Antigravity CLI       | The public WIQD plugin from Awesome Copilot or [`microsoft/wiqd`](https://github.com/microsoft/wiqd) |
 | **Installation script**  | You want direct `wiqd` shell commands and VS Code validation | The WIQD CLI, optional VS Code extension, and public plugin for detected native hosts |
+
+**Using a sandbox?** WIQD needs to read settings and extension information
+from `~/.wiqd` (`%USERPROFILE%\.wiqd` on Windows) and write there when it saves
+changes. If the sandbox blocks a step, allow the file or network access that step needs.
 
 ## Path 1: Install from the marketplace
 
@@ -23,8 +27,9 @@ Install a supported agent host first:
 
 - [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli)
 - Claude Code
+- [Antigravity CLI](https://antigravity.google/docs/plugins) (`agy`)
 
-Then add the public marketplace and install WIQD for your chosen host.
+Then install the public WIQD plugin with your chosen host's native commands.
 
 ### GitHub Copilot CLI
 
@@ -47,6 +52,35 @@ copilot plugin install wiqd@wiqd
 claude plugin marketplace add microsoft/wiqd
 claude plugin install wiqd@wiqd
 ```
+
+### Antigravity CLI
+
+Antigravity installs GitHub plugins directly from a repository root:
+
+```text
+agy plugin install https://github.com/microsoft/wiqd
+```
+
+This requires a published Antigravity-compatible WIQD artifact at that root.
+The installed native identity is `wiqd`, not `wiqd@wiqd`. Antigravity's documented
+global installation directory is `~/.gemini/config/plugins/wiqd`; workspace
+`.agents/plugins` is separate. There is no custom marketplace-registration or
+GitHub subdirectory argument to add.
+
+If the WIQD CLI is already installed, `wiqd marketplace setup` detects all
+supported installed hosts, including `agy`. Use
+`wiqd marketplace setup --host antigravity` to select only Antigravity, or add
+`--dry-run --json` to inspect the plan. This explicit command installs only the
+public plugin, not your complete WIQD environment. The installation script does
+not acquire Antigravity or invoke this setup command automatically. See
+[`wiqd marketplace setup`](/cli/marketplace-setup/) for verification, refusal,
+and repeated-setup behavior.
+
+Antigravity 1.5.12 reports the native source label `antigravity`, not the original
+repository URL. Setup can confirm installation and enablement without claiming
+repository-origin verification. An otherwise-valid existing installation is left
+unchanged with an explicit origin-unavailable result; it is not overwritten or
+adopted as verified public content.
 
 Start a new host session after installation. Marketplace installation does not
 install the `wiqd` CLI, and you do not need the CLI to begin agentic or
@@ -160,9 +194,10 @@ The installer will:
    extension owners and reports targeted remediation when needed
 4. **VS Code extension** — installs the Work IQ extension for real-time validation
 
-5. **Host plugins** — installs or updates the public plugin for detected native
-  Copilot and Claude hosts. It does not install either host. Use `-SkipPlugin`
-  (PowerShell) or `--skip-plugin` (Bash) to skip this step.
+5. **Host integrations** — installs or updates the public plugin for detected
+   Copilot and Claude hosts, and the public WIQD skill for an existing OpenCode
+   host. It never installs these hosts. Use `-SkipPlugin` (PowerShell) or
+   `--skip-plugin` (Bash) to skip this step.
 
 Conflicting plugin sources require manual resolution; forcing a CLI reinstall
 does not bypass plugin ownership checks. A plugin failure leaves the verified
@@ -177,6 +212,78 @@ predates this marker, rerun your intended bootstrap once with `-SkipPlugin`
 (PowerShell) or `--skip-plugin` (Bash). Missing provenance uses the public
 installer; invalid provenance requires rerunning the intended bootstrap rather
 than silently switching sources.
+
+### OpenCode: public WIQD skill
+
+Install OpenCode yourself before running the WIQD installation script.
+WIQD detects an existing `opencode` application on `PATH`; a missing host is
+skipped without downloading or installing OpenCode. The integration uses
+[OpenCode Agent Skills](https://opencode.ai/docs/skills/), not Copilot/Claude
+marketplace commands or an OpenCode JavaScript plugin.
+
+The host must support this documented, read-only path query:
+
+```text
+opencode debug paths config
+```
+
+The installer uses the returned global config directory and your existing `tar`
+extractor. On a default profile, the skill is
+`~/.config/opencode/skills/wiqd/SKILL.md`, including on Windows; the host-reported
+path takes precedence over that example. The complete published public skill,
+including its references, workflows, and assets, comes from
+`microsoft/wiqd`.
+No host configuration, other skills/plugins, project files, or dependencies are
+rewritten. There is no JavaScript bridge or MCP registration.
+
+Start a new OpenCode session and use `@wiqd`. A successful installer result
+verifies deployed files, not that an existing session reloaded the skill or
+that CLI authentication and other workflow prerequisites are ready.
+OpenCode permissions or a project skill with the same ID can affect discovery.
+
+Rerun the same public WIQD installer to refresh the skill; `wiqd update` follows
+that installer policy unless `--skip-plugin` is selected. Local CLI extension
+activation does not recompose it.
+
+With WIQD already installed, you can separately run:
+
+```text
+wiqd marketplace setup --host opencode
+wiqd marketplace setup --host opencode --dry-run --json
+```
+
+This explicit command installs a missing public skill or verifies and skips an
+unchanged owned one; it does not refresh existing content. Dry-run performs no
+download or writes. A missing explicitly selected OpenCode exits 2, and setup
+failures exit 1, unlike the installer's optional-integration exit 3. It never
+installs OpenCode or a private profile. See
+[marketplace setup](/cli/marketplace-setup/#opencode-agent-skills).
+
+Both entry points record the public source,
+archive SHA-256, and installed file/directory digests in
+`<config>/skills/wiqd/.wiqd-opencode.json`.
+Inspect that marker and the host-reported path to identify this installation.
+
+Setup refuses linked config paths and unmarked, linked, or user-edited `wiqd`
+directories, even with Force. Preserve or move custom content and resolve the
+reported path before retrying. Download,
+extraction, unsupported path-query, and ownership failures leave the CLI
+installed but report incomplete optional setup (exit 3); follow the reported
+cause and rerun. Missing `tar` is a prerequisite to resolve yourself.
+If an interrupted attempt leaves `<config>/skills/.wiqd-opencode.lock`, ensure
+no installer is running and inspect the interrupted attempt before removing
+that exact lock file. Retained recovery paths must not be deleted blindly.
+On Windows, setup briefly retries a file-locked atomic skill replacement without
+downloading again. Persistent lock or permission errors still report incomplete
+setup; resolve access to the reported path before rerunning, without deleting
+unfamiliar content or disabling ownership checks.
+
+To uninstall this public integration manually, first inspect the ownership
+marker and preserve any changes you want to keep, then remove only
+`<config>/skills/wiqd`. Never remove the config directory, its global `skills`
+directory, or unrelated plugins. WIQD does not expose a new host-plugin status
+or uninstall command. Skip plugin work on later installer/update runs if you
+do not want the public skill installed again.
 
 ## After installation
 
@@ -242,8 +349,8 @@ The script-block-wrapped form `iex "& { $(irm 'URL') } -Flag"` is what makes it 
 | `-Insiders` | `--insiders` | Install the extension in VS Code Insiders |
 | `-Force` | `--force` | Reinstall even if components are already present |
 | `-Tarball <path>` | `--tarball <path>` | Install one explicit compatible `@microsoft/wiqd` `.tgz`; all verification and integrations still run |
-| `-Version <version>` | `--version <version>` | Specific wiqd version to install. With no override, the installer pins the exact version stamped into it at release time — never a floating `latest`/`preview` tag. Accepts a concrete version or an npm dist-tag such as `preview` or `latest`. |
-| `-Channel <channel>` | `--channel <channel>` | Select `latest`, `preview`, or `dev`. The `dev` channel uses npm's `alpha` tag; `alpha` is accepted as a compatibility alias. Cannot be combined with the version flag. With no override, the stamped installer default is unchanged. |
+| `-Version <version>` | `--version <version>` | Specific wiqd version to install. Accepts a concrete version or an npm dist-tag such as `preview` or `latest`. With no override, the installer resolves `latest` once and installs that exact version, regardless of its own release stamp. |
+| `-Channel <channel>` | `--channel <channel>` | Select `latest`, `preview`, or `dev`. The `dev` channel uses npm's `alpha` tag; `alpha` is accepted as a compatibility alias. Cannot be combined with the version flag. Defaults to `latest`. |
 
 ### Daily development builds
 
@@ -272,6 +379,11 @@ The older `--channel alpha` / `-Channel alpha` spelling continues to work.
 If the tag cannot be
 resolved, it stops with an error rather than silently installing stable.
 No-argument updates still select `latest`; select `dev` explicitly each time.
+Automatic update notices never recommend an alpha target, even when you already
+run an alpha build or the registry's `latest` tag returns one. A newer stable
+release can still be recommended. To update to alpha, explicitly select
+`--channel dev` (or the `alpha` alias), or pin the exact alpha version with
+`wiqd update --version <version>`.
 To return to stable, run `wiqd update --channel latest`, or pin a specific
 stable version with `wiqd update --version <version>`.
 
@@ -338,9 +450,11 @@ If the installer reports `E404`, either the requested `wiqd` version or one of i
 ## EULA acceptance during updates
 
 CLI releases do not by themselves require you to accept the EULA again.
-When updating to the installer's stamped release, it reuses acceptance of the
+For registry installations, the installer reuses acceptance of the
 same agreement identity and terms version, including acceptance from an older
-CLI. Changed terms require fresh consent.
+CLI. The CLI target need not match the installer's release stamp: a `1.3`
+installer can install the replicated feed's `latest` `1.2` without prompting
+again when the installer's terms are already accepted. Changed terms require fresh consent.
 
 Older CLIs that omit EULA version fields can reuse accepted terms after a
 read-only CLI-version check against known stable releases: `0.7.0`, `0.7.1`,
@@ -348,9 +462,16 @@ read-only CLI-version check against known stable releases: `0.7.0`, `0.7.1`,
 `0.14.0`–`0.25.0`. These releases share terms version `2`. Unlisted patches,
 prereleases and unknown versions are not inferred. No new consent is recorded.
 
-For a different target version, use its matching installer or accept the terms
-interactively. Unattended execution stops before installation rather than
-assuming consent.
+Reusing acceptance does not record new consent. The installed CLI checks its own
+agreement identity and terms version before product commands; different terms
+remain unaccepted. A fresh unattended installation without prior acceptance
+still stops before installation. Local test tarballs must be paired with their
+matching installer to reuse acceptance unattended.
+
+Fresh interactive consent is recorded only when the installed CLI reports the
+same agreement identity and terms version that the installer presented. If its
+terms differ or cannot be verified, setup leaves acceptance unchanged and asks
+you to run `wiqd eula accept wiqd` to review the installed CLI's terms.
 
 ## Install from an assistant conversation
 
@@ -648,6 +769,60 @@ your shell profile.
 Pressing Ctrl+C during these automatic checks returns 130 and says verification
 was cancelled **after installation completed**. It does not undo installation.
 Optional integration warnings remain visible separately from CLI verification.
+
+### Update requires EULA acceptance
+
+On Windows, Linux, and macOS, when an interactive `wiqd update` needs acceptance of new terms, it shows the
+terms link without streaming installer logs. Type `a` and press Enter to
+continue the same update, or press Enter without a choice (or type `c`) to
+cancel before the CLI is replaced. Already accepted terms do not prompt again.
+
+CI, redirected runs, and `--json` cannot prompt. If you see
+`EULA_ACCEPTANCE_REQUIRED`, rerun `wiqd update` in an interactive terminal
+without `--json`. If your updater or target installer does not support this
+prompt, use the matching standalone installer to review and accept its terms.
+
+### Windows update cannot discover PowerShell 7
+
+The PowerShell version in your terminal banner describes the parent shell, not
+the installer process launched by `wiqd update`. PowerShell normally adds its own
+directory to PATH at startup, but a profile or launcher can replace PATH before
+Node starts. `$PSHOME` is not automatically inherited by Node.
+
+Update prefers `pwsh` on its inherited PATH. If absent, it probes the stable
+`PowerShell\7\pwsh.exe` installation under `ProgramW6432` and `ProgramFiles`
+before considering legacy `powershell`. Only a verified PowerShell 7+ fallback
+can run the installer. Custom ZIP, portable and preview executables must be
+file-backed and directly launchable from the inherited PATH.
+**MSIX alias-only discovery is not guaranteed:** PowerShell MSIX app-execution
+aliases have not been verified through this updater's filesystem-based resolver,
+even when their WindowsApps directory is on PATH. The updater does not search
+MSIX package directories or claim that a PowerShell 7 terminal banner proves
+alias compatibility.
+An observed 5.1 error describes the discovered child, not your active shell;
+a failed version probe does not establish that 5.1 is installed.
+
+If PowerShell 7 is already installed, check `$PSVersionTable.PSVersion`, `$PSHOME`
+and `Get-Command pwsh,powershell -ErrorAction SilentlyContinue` first. Verify that
+your intended file-backed `pwsh.exe` can launch and report its version. For a
+custom file-backed installation, retry from that PowerShell session with its
+directory visible to Node using a temporary process-only PATH change:
+
+```powershell
+$previousPath = $env:PATH
+try {
+    $env:PATH = "$PSHOME;$previousPath"
+    wiqd update
+}
+finally {
+    $env:PATH = $previousPath
+}
+```
+
+This does not edit your profile or persistent PATH. If no supported runtime is
+installed, install PowerShell 7 through your normal approved process; the usual
+Windows command is `winget install Microsoft.PowerShell`. Update does not install
+PowerShell automatically or run the installer under 5.1.
 
 ### Retired bootstrap options
 

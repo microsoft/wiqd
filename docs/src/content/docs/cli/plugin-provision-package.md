@@ -23,8 +23,43 @@ declared identities. JSON returns these paths and `preparationSha256`.
 
 For a single-DA package, deployment bytes and app identity are unchanged;
 sideloading may update an existing personal installation of that app.
+Use `--packaged-da` to target the DA that the ZIP actually declares, even
+when the ZIP also contains a root connector. This mode refuses connector-only
+ZIPs rather than converting them. Marketplace validation uses it for the DA
+and tests the root connector independently in Cowork.
 For a supported single MCP connector, WIQD creates a separately identified minimal DA host.
 The original connector ZIP remains available as the validation subject.
+
+For a **Cowork connector**, use `--original-connector` on both preparation and
+installation to keep the ZIP byte-for-byte unchanged, including its original
+app ID, auth declaration and bundled surfaces. Do not pass `--connector-auth-type`.
+Use `--dry-run` first; installation requires its `--preparation-sha256` plus
+`--expected-tenant` and `--expected-account`. The service returns a personal
+installation receipt, not a DA ID or a guarantee that Cowork can use it.
+Successful installation or receipt reuse displays a plugin setup link in the M365 Copilot app
+(`data.coworkSetupLink` in JSON). Open it to check the switch, enable the
+connector if needed, and sign in or grant **Allow** only if prompted. A dry
+run has no setup link. For a provisioned original connector, `data.receiptSource`
+distinguishes a new accepted `upload`, a read-only `status-check` of an earlier
+upload, or reuse of a local `saved-record`. The latter two do not upload again.
+`data.coworkAvailability` is `not-checked`: the receipt does not verify post-install availability.
+With `--install-if-missing <run-uuid>` on the live `--original-connector`
+command, WIQD checks the current Cowork account **before upload**. The
+default acquired-plugin catalog and the expanded catalog must both reliably
+show no matching entry. A disabled connector in either view prevents another
+upload; a name alone does not establish that it is safe to reuse.
+It can install a previously removed connector even when a prior receipt exists.
+For a disappearing reuse target, pass `--previous-acquisition <T_…>` with
+`--install-if-missing`. This also requires the exact old title to be absent,
+even if its name or connector definition changed. It never removes that title.
+Reuse that run UUID and preparation directory when resuming. WIQD preserves
+prior receipts and reserves one upload per run; a pending attempt blocks new
+uploads even with a new UUID. Use `--reconcile` without `--install-if-missing`, with the same original-connector mode, package
+and identity assertions to check its retained status. The receipt is still not
+a **post-install** Cowork availability check.
+The [validation workflow](/cli/plugin-validate/) first checks for an existing
+acquisition, handles missing installation under the disclosed live choice, and
+verifies the connector again in Cowork. It never signs in or grants consent for you.
 Generated identities stay the same when you reuse this preparation directory.
 
 The connector may be accompanied by `agentSkills`, `staticTabs`, `configurableTabs`
@@ -134,23 +169,36 @@ audit subject; unrelated package functionality remains untested.
 ## Install the inspected package
 
 Check `wiqd auth status --json` and explicitly sign in if needed. After confirming
-the intended Microsoft 365 account, tenant and personal installation, use the
-same input and output directory:
+the signed-in **Microsoft 365 (wiqd core)** account, inspect its identity for
+the prepared DA. This reads the existing session and does not upload or install:
 
 ```powershell
-wiqd plugin provision package --package-file .\agent.zip `
+wiqd plugin provision package --packaged-da --package-file .\agent.zip `
+  --output .\.validation\package-1 --dry-run --inspect-identity `
+  --preparation-sha256 "<returned-preparationSha256>" `
+  --expected-account "<displayed-core-account>" --json
+```
+
+`tenant-1` in auth status is **not** an organization name or tenant ID. Do not
+copy it into `--expected-tenant`. Keep the returned `identityBinding`; confirm
+personal installation for the displayed account in its currently selected
+organization, then use that same binding:
+
+```powershell
+wiqd plugin provision package --packaged-da --package-file .\agent.zip `
   --output .\.validation\package-1 `
   --preparation-sha256 "<returned-preparationSha256>" `
-  --expected-tenant "<confirmed-tenant-id>" `
-  --expected-account "<confirmed-account>" --json
+  --expected-identity "<original-identityBinding>" --json
 ```
 
 The assertions reject changed preparation or identity **before sideload-service requests**;
 they do not switch accounts. Source-project `--path` and `--env`
 options are not accepted by this child command. Use ordinary
 `wiqd plugin provision` for a configured source-project environment.
-For the omitted-auth example above, also retain `--connector-auth-type None` and
-use its exact emem input/output paths and returned preparation hash.
+For original connectors and compatibility hosts, keep the existing
+`--expected-tenant` (actual tenant ID) and `--expected-account` assertions.
+For the omitted-auth example also retain `--connector-auth-type None` and
+use its exact input/output paths and preparation hash, not `--packaged-da`.
 
 On success, `phase` is `provisioned`. Copy the returned **`agentId`** for the
 requested functional validation. It uses the service-returned title and the
@@ -217,11 +265,10 @@ has no durable success record. If **`status.json` was retained**, explicitly che
 the existing attempt without uploading again:
 
 ```powershell
-wiqd plugin provision package --package-file .\agent.zip `
+wiqd plugin provision package --packaged-da --package-file .\agent.zip `
   --output .\.validation\package-1 --reconcile `
   --preparation-sha256 "<returned-preparationSha256>" `
-  --expected-tenant "<original-tenant-id>" `
-  --expected-account "<original-account>" --json
+  --expected-identity "<original-identityBinding>" --json
 ```
 
 Use the original ZIP, unchanged preparation directory and original identity.
