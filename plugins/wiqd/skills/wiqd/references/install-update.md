@@ -80,7 +80,9 @@ Do not ask the user to open another terminal merely because stdin is redirected.
    Do not independently query an unconstrained `latest`, change the configured
    registry, assume a main-branch change is published, or infer the CLI version
    from the plugin version. Unreadable/invalid metadata, failed discovery or no
-   eligible published candidate blocks recovery.
+   eligible published candidate blocks installation or update (when a working
+   local CLI is already present, preflight warns and continues without running
+   this bootstrap).
    Show the exact acquisition and final setup commands, selected version and
    any authorized uninstall to the human, then obtain installation/repair permission
    through preflight. This does not accept terms.

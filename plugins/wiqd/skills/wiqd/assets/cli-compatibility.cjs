@@ -7,7 +7,12 @@ const VERSION =
 // Unlike $, the strict end assertion rejects trailing newlines in both runtime and schema checks.
 const RELEASE_LINE = /^~(0|[1-9]\d*)\.(0|[1-9]\d*)\.0(?![\s\S])/;
 
-class CompatibilityError extends Error {}
+class CompatibilityError extends Error {
+  constructor(message, reason) {
+    super(message);
+    if (reason !== undefined) this.reason = reason;
+  }
+}
 
 function compare(left, right) {
   for (let index = 0; index < 3; index++) {
@@ -126,6 +131,10 @@ function resolveWindowsNpm(environment) {
   throw new CompatibilityError('Cannot locate npm in an absolute PATH directory.');
 }
 
+function isCancelledResult(result) {
+  return Boolean(result && (result.signal || result.status === 130));
+}
+
 function registryVersions(
   packageName,
   selector,
@@ -165,6 +174,8 @@ function registryVersions(
     throw new CompatibilityError(
       `Cannot query the approved npm source (${result.error.code || 'error'}).`,
     );
+  if (isCancelledResult(result))
+    throw new CompatibilityError(`npm view ${specifier} was cancelled.`, 'cancelled');
   if (result.status !== 0) {
     const authCode = /\b(?:E|HTTP\s+)(401|403)\b/i.exec(result.stderr || '');
     const detail = authCode ? ` (HTTP ${authCode[1]})` : '';
@@ -194,6 +205,7 @@ function resolveLatestVersion(packageName, range, query = registryVersions) {
   if (!eligible.length)
     throw new CompatibilityError(
       'No published stable CLI version satisfies the declared release line.',
+      'no-matching-version',
     );
   return eligible.reduce((newest, version) =>
     compareVersions(version, newest) > 0 ? version : newest,
@@ -349,6 +361,63 @@ function check(expectedPackage, directory, spawn = spawnSync, candidate, launche
   }
 }
 
+function probeLocalVersion(launcher, spawn) {
+  let result;
+  try {
+    result = probe(launcher, spawn);
+  } catch (error) {
+    if (error instanceof CompatibilityError)
+      return {
+        ok: false,
+        failure: { status: 'probe-failed', reason: 'unavailable', message: error.message },
+      };
+    throw error;
+  }
+  if (result.error) {
+    return {
+      ok: false,
+      failure: {
+        status: 'probe-failed',
+        reason: result.error.code === 'ETIMEDOUT' ? 'timeout' : 'unavailable',
+        message: result.error.message,
+      },
+    };
+  }
+  if (isCancelledResult(result)) {
+    return {
+      ok: false,
+      cancelled: true,
+      failure: {
+        status: 'cancelled',
+        message: 'The CLI version probe was cancelled.',
+      },
+    };
+  }
+  if (result.status !== 0) {
+    return {
+      ok: false,
+      failure: {
+        status: 'probe-failed',
+        reason: 'nonzero-exit',
+        exitCode: result.status,
+        stderr: result.stderr || '',
+      },
+    };
+  }
+  const version = (result.stdout || '').replace(/\r?\n$/, '');
+  try {
+    parseVersion(version);
+  } catch (error) {
+    if (error instanceof CompatibilityError)
+      return {
+        ok: false,
+        failure: { status: 'probe-failed', reason: 'invalid-output', message: error.message },
+      };
+    throw error;
+  }
+  return { ok: true, version };
+}
+
 function checkLatest(
   expectedPackage,
   directory,
@@ -378,13 +447,40 @@ function checkLatest(
     }
   }
 
+  // Probe the local CLI before registry resolution so a working local CLI is not
+  // blocked when npm is unreachable or has no published release in the declared range.
+  const probed = launcher === null ? null : probeLocalVersion(launcher, spawn);
+  if (probed && probed.cancelled) return probed.failure;
+
   let targetVersion;
+  let registryError = null;
   try {
     targetVersion = resolveLatestVersion(expectedPackage, installed.declaration.range, query);
   } catch (error) {
-    if (error instanceof CompatibilityError)
-      return { status: 'registry-failed', message: error.message };
-    throw error;
+    if (error instanceof CompatibilityError) registryError = error;
+    else throw error;
+  }
+
+  if (registryError && registryError.reason === 'cancelled') {
+    return { status: 'cancelled', message: registryError.message };
+  }
+
+  if (probed && !probed.ok) {
+    return targetVersion === undefined ? probed.failure : { ...probed.failure, targetVersion };
+  }
+
+  if (registryError) {
+    const reason = registryError.reason || 'registry-unavailable';
+    if (launcher === null)
+      return { status: 'registry-failed', reason, message: registryError.message };
+    return {
+      status: 'compatibility-warning',
+      reason,
+      version: probed.version,
+      range: installed.declaration.range,
+      launcher,
+      message: registryError.message,
+    };
   }
 
   if (launcher === null)
@@ -395,54 +491,10 @@ function checkLatest(
       message: 'The wiqd CLI is not installed or is not on PATH.',
     };
 
-  let result;
-  try {
-    result = probe(launcher, spawn);
-  } catch (error) {
-    if (error instanceof CompatibilityError)
-      return {
-        status: 'probe-failed',
-        reason: 'unavailable',
-        targetVersion,
-        message: error.message,
-      };
-    throw error;
-  }
-  if (result.error) {
-    return {
-      status: 'probe-failed',
-      reason: result.error.code === 'ETIMEDOUT' ? 'timeout' : 'unavailable',
-      targetVersion,
-      message: result.error.message,
-    };
-  }
-  if (result.status !== 0) {
-    return {
-      status: 'probe-failed',
-      reason: 'nonzero-exit',
-      targetVersion,
-      exitCode: result.status,
-      stderr: result.stderr || '',
-    };
-  }
-
-  const version = (result.stdout || '').replace(/\r?\n$/, '');
-  let order;
-  try {
-    order = compareVersions(version, targetVersion);
-  } catch (error) {
-    if (error instanceof CompatibilityError)
-      return {
-        status: 'probe-failed',
-        reason: 'invalid-output',
-        targetVersion,
-        message: error.message,
-      };
-    throw error;
-  }
+  const order = compareVersions(probed.version, targetVersion);
   return {
     status: order < 0 ? 'update-required' : order > 0 ? 'newer' : 'compatible',
-    version,
+    version: probed.version,
     targetVersion,
     range: installed.declaration.range,
     launcher,
@@ -491,13 +543,17 @@ if (require.main === module) {
     };
   process.stdout.write(`${JSON.stringify(result)}\n`);
   process.exitCode =
-    result.status === 'compatible' || result.status === 'newer'
+    result.status === 'compatible' ||
+    result.status === 'newer' ||
+    result.status === 'compatibility-warning'
       ? 0
-      : result.status === 'incompatible'
-        ? 1
-        : result.status === 'update-required' || result.status === 'install-required'
-          ? 3
-          : 2;
+      : result.status === 'cancelled'
+        ? 130
+        : result.status === 'incompatible'
+          ? 1
+          : result.status === 'update-required' || result.status === 'install-required'
+            ? 3
+            : 2;
 }
 
 module.exports = {
