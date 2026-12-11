@@ -73,13 +73,105 @@ and record **Live connector check not run** with the actual reason. Stop Cowork
 live preparation here; do not ask for target/fixture details for an unusable runtime.
 Still include available package and provider inventory in the report.
 
-Before catalog reuse, discovery, or testing an explicit acquisition, require a
-non-mock `wiqd auth compare-cowork --json` result of `match`. A mismatch or
+### Check the Cowork account
+
+Before catalog reuse, discovery, or testing an explicit acquisition, run existing
+read-only commands in the intended profile:
+
+```bash
+wiqd auth status --json --skill wiqd
+wiqd exec cowork --skill wiqd -- auth whoami
+```
+
+Select the single signed-in `Microsoft 365 (wiqd core)` entry in
+`data.providers` and its unambiguous full email in `detail`. Compare with the
+full account email reported by successful Cowork `auth whoami`, ignoring case
+and surrounding whitespace. Do not infer an email from a name. If needed to
+resolve sign-in state, use the installed help-supported
+`wiqd exec cowork --skill wiqd -- auth status`, not a conversational probe.
+Do not require the hidden validation identity helper.
+
+In the user's interactive Copilot CLI session, show the observed full Core email
+and Cowork email, each command/field source, and the account comparison result
+and concrete reason before asking **Continue** or Skip, including on a match.
+Show **unavailable** and the diagnostic for missing or ambiguous evidence; never
+invent an address or decide the intended account without evidence. Label supplied
+observations as supplied, not a fresh check. After an authorized recheck, show the
+updated details before resuming or asking again.
+Show tenant verification separately: retain an opaque Core tenant reference as
+opaque, and say **tenant not verified** unless the existing validator established
+it. An original-run binding mismatch is separate from a current email mismatch.
+Keep own-account emails in this local conversation only, not shared validation
+reports, issue/PR bodies, telemetry or exported evidence. Do not dump raw whoami
+output, tokens, bindings or unrelated account inventory.
+
+Matching emails establish the account check only. A Core `tenant-1` reference
+is opaque: never compare it with a Cowork tenant GUID or claim tenant equality
+from matching emails. Keep the validator's existing account/tenant and original
+binding guards; require their verified result before live collection. For an
+approved installation, retain the existing native Core
+expected-tenant/account assertions below. If the available commands cannot
+establish a required identity, report that limitation rather than guessing,
+reading tokens, changing accounts or inventing another command. In a plan,
+describe these checks without executing them.
+
+A mismatch or
 unknown identity blocks live Cowork work, even if the acquisition is accessible.
+For a confirmed signed-out status or an explicit authentication-required diagnostic,
+follow [Sign in to Cowork and continue](#sign-in-to-cowork-and-continue) before
+finalizing that blocker or moving to another user question.
 For a confirmed mismatch, follow the [switch and continue handoff](../../workflows/validation.md#resume-after-an-account-or-tenant-mismatch)
 in the current Copilot CLI conversation rather than ending validation.
 On resume the validator also checks the original run binding; a new matching
 pair of accounts cannot take over a previous conversation.
+
+### Sign in to Cowork and continue
+
+In interactive Copilot chat, show the available account-comparison details and
+confirmed signed-out or authentication-required diagnostic. Use `ask_user` to offer
+**Sign in to Cowork and continue** or **Skip live Cowork checks** (for an account-only
+question, **Skip sign-in**), then wait. No reply or Skip means no login.
+Do not offer login just because an account or tenant is unknown or mismatched,
+or because a command is unsupported, the executable is missing/incompatible,
+permission is denied or a probe times out. A connector **Connect**/Allow prompt
+is separate from Cowork sign-in.
+
+Only after affirmative approval, run once in the intended profile:
+
+```bash
+wiqd exec cowork --skill wiqd -- auth login
+```
+
+The user completes Cowork's native sign-in. Preserve any explicitly selected
+profile with the upstream help-supported `--profile` option; otherwise keep the
+current profile. Do not use aggregate `wiqd auth login`, log out, switch Core or
+Copilot accounts, inspect tokens, supply passwords or choose `--msa`, username/
+password or certificate login on the user's behalf.
+If the host cannot present native sign-in, give this command for the user's
+terminal and wait for **Continue**; do not automatically launch login again.
+Plan-only and headless requests describe the recovery without login or a question
+they cannot wait for. Direct CLI and CI do not execute this chat recovery.
+
+After successful login or terminal Continue, run once each in the same profile:
+
+```bash
+wiqd exec cowork --skill wiqd -- auth status
+wiqd exec cowork --skill wiqd -- auth whoami
+wiqd auth status --json --skill wiqd
+```
+
+Show the fresh local account details. Only verified Cowork sign-in and matching
+accounts, with the required tenant and original-run bindings, resume remaining
+already-approved live Cowork work. Login success alone is not identity verification,
+target access, connector consent or new testing approval. Preserve the original
+ZIP, target, listing, approvals, consumed calls and collected evidence; never
+repeat an upload, enable request or already-issued target call.
+Failed/cancelled login or still-unverified identity retains its diagnostic and
+block without an automatic second login or silent skip. A confirmed mismatch
+uses the existing switch-and-continue handoff. Explicit Skip keeps independent
+checks eligible without claiming the live Cowork check passed.
+
+### Verify the connector association
 
 Use installed help-supported metadata commands to verify the intended Cowork
 account/tenant, existing acquired package and its exact root connector association.
@@ -161,13 +253,14 @@ Do not present an install/skip form or a second install confirmation. If the
 original scope did not cover installation, preserve it. Check the original ZIP
 hash and existing whole-listing confirmation.
 Keep the account and tenant from the intended Cowork `auth whoami` locally for
-the upload assertions. Before provisioning, run the read-only identity check:
+the upload assertions. Before provisioning, repeat the existing account check:
 
 ```bash
-wiqd auth compare-cowork --json --skill wiqd --workflow validation
+wiqd auth status --json --skill wiqd
+wiqd exec cowork --skill wiqd -- auth whoami
 ```
 
-Only a non-mock success with `data.result == "match"` permits continuing
+Only successful non-mock observations with matching account emails permit continuing
 with installation-related preflight. Require successful package preflight
 before installation; it does not establish identity.
 On `mismatch`, pause for the switch and continue handoff. `unknown`, malformed
@@ -288,7 +381,7 @@ whoami` in the same terminal/profile. For an explicitly expired session, try
 sign-in is required. If the WIQD side or the tenant/account differs, check
 `wiqd auth status`. On a confirmed mismatch, offer the switch and continue
 handoff for the original work identity. Do not ask for
-command output containing identities or tokens. Once `wiqd auth compare-cowork --json`
+command output containing identities or tokens. Once the internal Cowork preflight
 returns `match`, resume the same validation with the saved listing and receipt
 for one read-only receipt check. Do not reinstall, enable again or ask for
 provider **Connect** as a fix for a CLI identity problem.

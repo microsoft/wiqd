@@ -68,9 +68,10 @@ then use step 1's selected route. A validation request is not a unified repair g
 | Both package and Marketplace validation            | `marketplace` (includes package checks) |
 | Explicit live functional validation                | `marketplace`                           |
 
-Say which scope will run. Source runs offline one-shot diagnostics on saved
-`appPackage/declarativeAgent.json`; it does not start an LSP server, build, upload, require a ZIP,
-or write reports. Use the confirmed project and environment (`local` by default).
+Say which scope will run. Source runs offline one-shot diagnostics on the saved
+declarative-agent file registered in `appPackage/manifest.json`. It does not start an LSP server,
+build, upload, require a ZIP, or write reports. Use the confirmed project and environment
+(`local` by default).
 Do not add Marketplace merely because a ZIP exists. Package uploads captured ZIP bytes to TDP and
 may request sign-in; Marketplace includes TDP and StoreOps on the same captured ZIP.
 Missing auth/EULA or headless interactive failures are blockers,
@@ -224,31 +225,47 @@ features. Test only the independently eligible components; do not claim omitted
 surfaces were covered. Except during the visibility and enablement pauses below,
 known component setup/eligibility blockers do not cancel
 the other component. Shared input-integrity failure or cancellation stops collection.
-A live target is eligible only when its effective account and tenant match WIQD Core.
+For a packaged DA, compare account emails; for a root connector, verify both account and tenant.
 Before blocking live DA work on Work IQ extension inspection, follow the
 [executable readiness check](../references/validate/current-agent-evidence.md#work-iq-collection-for-the-actual-packaged-da).
 `override-unvalidated` means an explicit path still needs a version probe, not
 that Work IQ is missing. A successful probe resumes the separate eligibility
 checks; it does not establish identity or authorize target calls.
-For selected live DA testing, run `wiqd auth compare-workiq --json` before
-preparing a deployment or using an existing target. Only `data.result: match`
-continues under the existing approvals. On a confirmed Work IQ `mismatch`
-before dispatch, pause DA work: explain that the user or effective tenant
-differs (the check does not say which). Offer **Continue** after the user
+For selected live DA testing, follow
+[Compare the reported accounts](../references/workiq/ask.md#compare-the-reported-accounts)
+using `wiqd auth status --json --skill wiqd` and
+`wiqd exec workiq --skill wiqd -- config show` before
+preparing a deployment or using an existing target. Only a verified email match
+continues under the existing approvals. Compare the signed-in Core
+email with `defaultAccount` from Work IQ `config show`. Never ask a chat
+for identity; this does not verify the Work IQ tenant. Show the observed Core and
+Work IQ emails, command/field sources and comparison reason in this local Copilot
+conversation before an account question, including on a match or authorized recheck.
+Keep these details out of shared reports, telemetry and exported evidence.
+On `mismatch` before dispatch, pause DA
+work and explain which observed emails differ. Offer **Continue** after the user
 aligns the sessions, or **Skip live DA checks**. On Continue, re-run **the
 Work IQ comparison** once; never switch accounts on the user's behalf or
 repeat a target call. On `unknown`, report the reason without recommending an
-account switch. Neither result blocks independent checks or permits provisioning
-solely to clear an identity blocker. Released Work IQ 1.0.0 and 1.0.1 lack the required
-bound status operation. In interactive Copilot, mention that the user can ask
-**“Compare the email Work IQ reports with my WIQD Core email”** without pausing independent work. On that
-request, follow **Compare the reported accounts** in `references/workiq/ask.md`
-if the Work IQ workflow is available. Never send that ask automatically: an
-email agreement is not a tenant match and cannot unblock live tests.
-For Cowork, require `wiqd auth compare-cowork --json` to
-return `match` before using a connector, including an existing installation. A
+account switch or running a second email lookup automatically. For an explicit
+Work IQ authentication requirement or a missing configured default account,
+follow [Sign in to Work IQ and continue](../references/workiq/ask.md#sign-in-to-work-iq-and-continue):
+ask in Copilot chat, run Work IQ login through WIQD only after affirmative
+consent, then recheck once before resuming. Do not treat every unknown result
+as signed out. Neither result blocks
+independent checks or permits provisioning solely to clear an account blocker.
+For Cowork, follow [Check the Cowork account](../references/validate/cowork-target.md#check-the-cowork-account)
+using existing auth-status and Cowork whoami commands before using a connector,
+including an existing installation. Require matching accounts and verified tenant
+eligibility; matching emails alone cannot establish the tenant. A
 `coworkIdentityBlock` stops Cowork calls, not independent checks. Handle a confirmed
 account or tenant mismatch as an interactive pause, not a final result.
+For confirmed Cowork signed-out status or an authentication-required diagnostic,
+follow [Sign in to Cowork and continue](../references/validate/cowork-target.md#sign-in-to-cowork-and-continue):
+show the local account details, ask sign-in-or-skip in Copilot chat and wait before
+another user question. Only affirmative approval runs `wiqd exec cowork --skill wiqd -- auth login`
+once. Recheck sign-in and both accounts afterward; preserve the tenant/original-run
+guards and consumed calls. Other unknown or permission failures do not trigger login.
 A target blocker does not prevent collecting and confirming the Marketplace
 listing. Retain the selected live scope. Do not finalize a paused check as
 skipped without the user's choice. If the user skips it, continue eligible checks
@@ -256,10 +273,16 @@ without implying its live check passed or changing the whole request to no-live.
 
 ### Resume after an account or tenant mismatch
 
-For Cowork in Copilot CLI, use this handoff when its read-only comparison returns
-`data.result == "mismatch"`, or when request preparation (`data.coworkIdentityBlock`)
+For Cowork in Copilot CLI, use this handoff when its read-only account check finds
+a mismatch, or when request preparation (`data.coworkIdentityBlock`)
 or validation (`data.validation.coworkIdentityBlock`) returns `result: "mismatch"`.
-Relay the specific reason. Tell the user: **Switch the mismatched CLI session to
+Show the local comparison details from **Check the Cowork account** before
+asking: the observed Core and Cowork emails, their sources, the specific reason,
+and separate tenant/original-binding verification or limitation. If the blocker
+alone does not expose both emails, use the existing read-only account commands
+once; do not infer addresses from the blocker or retry a target call. Do not
+publish these own-account details in shared reports or exported evidence.
+Tell the user: **Switch the mismatched CLI session to
 the work account and organization intended for this validation, then choose or
 reply Continue here. I’ll recheck before resuming.** If a run or installation
 already exists, this means its **original** account and tenant. If WIQD Core
@@ -271,9 +294,11 @@ Use the native question tool (`ask_user`) to offer **Continue** or **Skip live
 Cowork checks**, then wait. No reply means no retry. Skip makes no further
 Cowork calls; keep completed evidence and continue independent checks.
 
-On **Continue**, run `wiqd auth compare-cowork --json --skill wiqd --workflow validation`
-**once** in the same profile. Only a non-mock success with `data.result == "match"`
-permits resuming the pending step. Keep the original ZIP, listing, approvals,
+On **Continue**, repeat [Check the Cowork account](../references/validate/cowork-target.md#check-the-cowork-account)
+**once** in the same profile using `wiqd auth status --json --skill wiqd` and
+`wiqd exec cowork --skill wiqd -- auth whoami`. Only a verified account match
+with the required tenant and original run binding permits resuming the pending step.
+Keep the original ZIP, listing, approvals,
 remaining budget and any discovery or receipt binding. For a saved installation,
 do one read-only receipt check; matching each other does not prove the sessions
 own that receipt. Never repeat an upload, enable request or already attempted
@@ -282,7 +307,7 @@ restarting it. If the comparison or the original binding still reports `mismatch
 why and offer the same choices again; do not poll or start a fresh run.
 For `unknown`, report the diagnostic instead of asking the user to switch.
 This handoff is not a connector **Connect** prompt and does not apply to
-Work IQ 1.0.0's unavailable identity check, direct CLI commands or CI.
+Work IQ's email-only comparison, direct CLI commands or CI.
 
 ### Cowork prerequisites before listing intake
 
@@ -402,7 +427,7 @@ For selected live root connector checks, follow
 readiness results and resolved permissions. Do not repeat the prerequisite
 questions or listing intake for unchanged inputs. If the connector is missing,
 follow the original-package installation branch, requiring a read-only
-`wiqd auth compare-cowork` match before provisioning; after the disclosed live
+Cowork validation preflight match before provisioning; after the disclosed live
 selection do not ask again to install. Persist and reuse the same
 `--install-if-missing` run UUID. A historical receipt does not prevent one
 upload after a fresh verified catalog miss. Immediately give the user the clickable
@@ -446,7 +471,7 @@ restart the timer or retry failed, ambiguous or identity-changing reads.
 If the recheck stops on identity, surface the reason and the exact recovery
 command from the receipt check, not just “restore sign-in.” Distinguish an
 expired or signed-out CLI from a timeout, unreadable response or identity
-mismatch. After `wiqd auth compare-cowork --json` returns `match`, resume
+mismatch. After the Cowork validation preflight returns `match`, resume
 the same saved listing and receipt with a read-only check, not another upload.
 
 **Deleted reuse target:** Recheck the previously reused title immediately

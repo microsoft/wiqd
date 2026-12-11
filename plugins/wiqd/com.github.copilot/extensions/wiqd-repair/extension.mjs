@@ -278,10 +278,16 @@ if (
     session,
     busy = false,
     phase = 'idle',
+    promptTurn = 0,
+    roundTurn = 0,
+    retainedBaseline,
+    replacementController,
     choicePending = false,
     choiceController;
   function reset() {
     choiceController?.abort();
+    replacementController?.abort();
+    retainedBaseline = undefined;
     choicePending = false;
     const c = child;
     child = undefined;
@@ -290,12 +296,56 @@ if (
     request = undefined;
     if (c?.connected) c.send({ op: 'close' }, () => {});
   }
+  async function confirmReplacement(args, turn) {
+    const controller = new AbortController();
+    replacementController = controller;
+    const timeout = setTimeout(() => controller.abort(), 300000);
+    try {
+      const target = args.mode === 'source' ? (args.path ?? workspace) : args['package-file'];
+      const details = [target, args.env, args['listing-file']]
+        .filter(Boolean)
+        .map(displayText)
+        .join(' · ');
+      const answer = await askHuman(
+        session,
+        `End the pending repair round and start a new ${displayText(args.mode)} validation?\n${details}\n${args.mode === 'source' ? '' : 'This check uploads the selected ZIP. '}This does not approve any edits.`,
+        {
+          decision: {
+            type: 'string',
+            title: 'Pending repair round',
+            oneOf: [
+              { const: 'keep', title: 'Keep current round' },
+              { const: 'replace', title: 'Start new validation' },
+            ],
+            default: 'keep',
+          },
+        },
+        controller.signal,
+      );
+      const meta = await session.rpc.metadata.snapshot();
+      if (
+        answer?.decision !== 'replace' ||
+        controller.signal.aborted ||
+        promptTurn !== turn ||
+        meta.sessionId !== session.sessionId ||
+        meta.isRemote ||
+        meta.currentMode !== 'interactive' ||
+        meta.workingDirectory !== workspace
+      )
+        throw Error('Pending repair round was not replaced.');
+    } finally {
+      clearTimeout(timeout);
+      replacementController = undefined;
+    }
+  }
   async function call(op, args, inv) {
     if (!session || inv.sessionId !== session.sessionId || busy)
       throw Error('No available foreground WIQD repair session.');
     busy = true;
+    const turn = promptTurn;
     try {
       const metadata = await session.rpc.metadata.snapshot();
+      if (turn !== promptTurn) throw Error('A newer user message arrived before this action.');
       if (
         metadata.isRemote ||
         metadata.currentMode !== 'interactive' ||
@@ -306,7 +356,15 @@ if (
       if (workspace && metadata.workingDirectory !== workspace) reset();
       workspace = metadata.workingDirectory;
       if (op === 'validate') {
-        if (child) throw Error('A validation round was already started for this request.');
+        if (child) {
+          if (phase !== 'offer' || turn === roundTurn)
+            throw Error('A validation round was already started for this request.');
+          // A new message might only clarify the old repair. The model's tool selection cannot discard it.
+          roundTurn = turn;
+          await confirmReplacement(args, turn);
+          reset();
+        }
+        roundTurn = turn;
         const env = { ...process.env };
         delete env.NODE_OPTIONS;
         delete env.NODE_PATH;
@@ -367,6 +425,12 @@ if (
       if (!child?.connected) throw Error('No retained validation run.');
       const expected = { validate: 'idle', offer: 'offer', apply: 'edit', verify: 'evidence' };
       if (phase !== expected[op]) throw Error('Action is not valid for this WIQD round.');
+      if (op !== 'validate') {
+        // Reject stale continuations before they reach the new worker and consume its baseline.
+        if (!retainedBaseline || args.baseline !== retainedBaseline)
+          throw Error('No matching repairable baseline.');
+        roundTurn = turn;
+      }
       const pendingBeforeOffer = choicePending;
       if (op === 'offer') choicePending = false;
       // Older tool definitions exposed a reportOnly flag. Never forward it to the CLI or let
@@ -387,6 +451,8 @@ if (
         reset(); // Only preflight rejection proves no validator or upload was started.
         return result;
       }
+      if (op === 'validate') retainedBaseline = result.baseline;
+      else if (result.next?.baseline) retainedBaseline = result.next.baseline;
       phase =
         result.state === 'awaiting_scoped_edits'
           ? 'edit'
@@ -425,6 +491,8 @@ if (
       },
       onUserPromptSubmitted: async (input) => {
         if (session && input.sessionId === session.sessionId) {
+          promptTurn++;
+          replacementController?.abort();
           choicePending = false;
           if (phase === 'done' || input.workingDirectory !== workspace) reset();
           workspace = input.workingDirectory;

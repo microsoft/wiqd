@@ -8,13 +8,21 @@ no DA target; never convert it or select a previously generated wrapper.
 Before treating `override-unvalidated` inspection as a missing executable, follow
 the [Work IQ readiness check](current-agent-evidence.md#work-iq-collection-for-the-actual-packaged-da).
 Probe the configured override once before considering development preparation;
-executable compatibility does not establish the account/tenant match below.
+executable compatibility does not establish the account email match below.
 
-Before preparing or uploading a DA for live testing, require
-`wiqd auth compare-workiq --json` to return `match`. Without it, do not
-provision for this check, including with the unsupported Work IQ 1.0.0 or 1.0.1.
-If blocked, report the live DA check as not run and continue independent checks. A verified
-Core provisioning identity alone does not verify the Work IQ session.
+Before preparing or uploading a DA for live testing, follow
+[Compare the reported accounts](../workiq/ask.md#compare-the-reported-accounts)
+using `wiqd auth status --json --skill wiqd` and
+`wiqd exec workiq --skill wiqd -- config show` and require an email match. Without it, do not
+provision for this check. A matching configured email does not verify the Work IQ
+tenant or authorize provisioning. Keep the Core installation identity and upload
+approvals below. If Work IQ requires authentication or lacks a configured default
+account in interactive Copilot, follow
+[Sign in to Work IQ and continue](../workiq/ask.md#sign-in-to-work-iq-and-continue)
+before finalizing that blocker. Login requires affirmative approval and a fresh
+matching comparison before resuming preparation; never provision to resolve
+identity. Other blockers retain their diagnostics. Continue independent checks
+without claiming DA coverage.
 
 This branch belongs to `validation`, after compatibility checks, its
 [Marketplace live-testing choice](../../workflows/validation.md#marketplace-live-testing-choice)

@@ -85,7 +85,7 @@ That state does not prove Work IQ is missing or broken. Run
 `wiqd exec workiq -- --version` once to validate the selected executable without
 target calls. This override probe does not install or repair a managed generation.
 For a planning-only request, propose the probe rather than executing it.
-If it succeeds, continue the separate account/tenant eligibility and target
+If it succeeds, continue the separate account email and target
 checks under the existing live approval; do not stop solely on the inspection
 fields or require a reinstall. If it fails, preserve the actual exit code and
 diagnostic, report that DA prerequisite as blocked and continue independent
@@ -94,14 +94,22 @@ or invoke a target as a readiness workaround. Repair requires its own scoped
 approval. A successful version probe proves executable compatibility, not
 authentication, matching identity, target access or functional success.
 
-Run `wiqd auth compare-workiq --json` for the selected live route. Only a
-`match` permits continuing; the collector verifies the binding again and each
-direct Work IQ ask must enforce it. With an unsupported client (including
-Work IQ 1.0.0 and 1.0.1), a mismatch, or an unknown result, omit live DA
-collection and report the reason. For a confirmed pre-dispatch mismatch in
+Follow [Compare the reported accounts](../workiq/ask.md#compare-the-reported-accounts)
+using `wiqd auth status --json --skill wiqd` and
+`wiqd exec workiq --skill wiqd -- config show` for the selected live route. Only a
+`match` permits continuing under existing approvals. This compares the signed-in
+Core email with the configured Work IQ email, not the effective tenant. The
+collector rechecks the match and each DA ask selects that same account. On
+a mismatch or an unknown result, pause live DA
+collection and report the reason. For an explicit Work IQ authentication
+requirement or a missing configured default account in interactive Copilot,
+follow [Sign in to Work IQ and continue](../workiq/ask.md#sign-in-to-work-iq-and-continue).
+Ask for approval before running Work IQ login through WIQD, then recheck once;
+only a fresh match resumes remaining approved work. No answer or Skip means no
+login, and other unknown diagnostics do not trigger sign-in. For a confirmed pre-dispatch mismatch in
 Copilot, offer to recheck after the user aligns the sessions; never retry an
 already issued ask. Supplied evidence replay and other eligible checks remain
-independent. Neither an agent ID nor a reported email is proof.
+independent. Neither an agent ID nor a configured email proves target access.
 
 Use this route only if the submitted ZIP declares a DA, including when the DA
 has an MCP action. For an eligible mixed package, keep the separate Cowork

@@ -254,7 +254,8 @@ wiqd plugin list templates
 8. **Enrich** the referenced declarative-agent manifest with 3+ domain-relevant conversation starters (see Conversation Starters rules below) — MANDATORY
 9. **Drop** the LSP configuration (see below) — MANDATORY
 10. **Drop** the wiqd enforcer extension (see below) — MANDATORY
-11. **Report** the result and suggest next steps:
+11. **Report** the result, including the editing-guard activation status (see
+    **Report editing-guard activation status** below), and suggest next steps:
    - _"Edit my agent's instructions"_
    - _"Add a capability to my agent"_ (e.g., WebSearch, OneDriveAndSharePoint)
    - _"Provision my agent locally"_
@@ -415,14 +416,70 @@ await joinSession({
 ```
 <!-- wiqd-agent-enforcer:end -->
 
-After writing the file, briefly tell the user: "I've added a project-scoped
-Copilot extension at `.github/extensions/wiqd-agent-enforcer/extension.mjs`
-that ensures all future edits to agent files go through the wiqd
-workflow. Restart your `copilot` session in this directory to load it."
-
 The canonical source of this file lives at
 `plugins/wiqd/skills/wiqd/assets/extension.mjs`. If the
 content above ever drifts from that file, the asset wins.
+
+### Report editing-guard activation status
+
+Writing the file doesn't activate the guard by itself. Copilot CLI starts a
+project extension after it finds it from the session's working directory: when a
+session starts, after `/clear`, or when extensions are reloaded. CLI extensions
+must be turned on, and Copilot asks the user to approve an extension before it
+first runs.
+
+In your create report, always explain the two files in your own words:
+`.github/extensions/wiqd-agent-enforcer/extension.mjs` is the editing guard, a
+project-scoped Copilot CLI extension that blocks direct edits to `appPackage/`,
+`m365agents.yml` and `teamsapp.yml` until the wiqd skill is loaded in the same
+turn. `.github/lsp.json` configures the wiqd language server (`wiqd agent lsp`)
+for manifest diagnostics and completions. It doesn't load or control the guard.
+Neither file appears in `wiqd ext list` or `wiqd doctor`.
+
+Then report the guard's activation status. Choose the path by whether your
+session has extension tools, not by whether it's interactive:
+
+1. **Check it yourself when you can.** If your session has extension tools (to
+   reload extensions and to list or inspect them), reload extensions now, then
+   look for `wiqd-agent-enforcer` and report what you observed. This also applies
+   in prompt mode (`copilot -p`) when extensions are enabled for it with
+   `GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true`. **running** means
+   the guard is active. If it failed to start, report the log the inspection
+   shows. If the user declined the approval prompt, the guard doesn't run: if
+   they declined it once, offer to reload extensions so Copilot asks again, and
+   reload only if they agree; if they
+   denied it for the rest of the session, they need a new session (not a resumed
+   one) to approve it. If it isn't listed, the session's working directory
+   probably isn't this project; give the user the steps below.
+2. **Otherwise, give the user the steps.** Say the guard isn't confirmed active
+   yet. In prompt mode without extension tools, which is the default, project
+   extensions don't load: tell the user to continue in an interactive `copilot`
+   session in this project directory. In an interactive session, give these
+   steps:
+   - Turn on CLI extensions. They're experimental: start with
+     `copilot --experimental` or run `/experimental on`. If extensions were turned
+     off, set them to **Enabled** with `/extensions mode`.
+   - Check that the session is working in this project directory with `/cwd`. If
+     it is, ask Copilot to reload extensions or run `/clear`. If it isn't, exit and
+     run `copilot` from the project directory.
+   - Approve the extension when Copilot asks.
+   - Run `/extensions manage`. `wiqd-agent-enforcer` should be listed under
+     **Project** with the status **running**. If it failed to start, the manager
+     shows its log file under `~/.copilot/logs/extensions/`. Check the language
+     server separately with `/lsp show`.
+
+Only report the guard as active after you or the user observe **running**.
+Writing the file, or a reload that doesn't list it as **running**, isn't
+confirmation. If the user asks you to load it again, don't just repeat restart
+advice: reload and inspect again when you can, or ask what `/extensions manage`
+shows and give the matching step above.
+
+A denied edit whose reason starts with "This file is part of an M365 declarative
+agent project" means the guard is running and working, not that loading failed:
+load `skill(wiqd)` and retry. The guard checks only Copilot's file-edit tools on
+agent files and resets with each user prompt. These scope limits are by design.
+Don't present them as a loading failure, and never use other tools to get around
+a denial.
 
 ## ⛔ Scaffolding Output Rules — MANDATORY
 

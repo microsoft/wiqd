@@ -235,10 +235,11 @@ wiqd plugin add connector --kind remote-mcp --name "<Connector Name>" --descript
 wiqd plugin add connector --name "<Connector Name>" --description "<what it does>" \
   --url "https://<mcp-server>/mcp" --auth-type oauth --auth-reference-id "<reference-id>"
 
-# ⛔ If the target is Copilot Cowork, supply --tool-description. The 1.29 schema marks it
-# optional, but Cowork treats it as REQUIRED: a URL-only connector passes validate, deep
-# validate, and provision, then shows "Could not verify connection" in the product. Capture
-# the server's tools/list output to a file under appPackage/ and reference it here.
+# Optional: packaged tool definitions. The URL-only default relies on dynamic discovery through
+# tools/list, which manifest 1.29+ (and devPreview) allows and Copilot Cowork uses. Cowork ignores
+# a tool-description file, so it never restricts the tools Cowork exposes; limit tools on the MCP
+# server. Supply a file only when the target experience reads packaged definitions: capture the
+# server's tools/list output to a file under appPackage/.
 wiqd plugin add connector --name "<Connector Name>" --description "<what it does>" \
   --url "https://<mcp-server>/mcp" --tool-description "<file>.json"
 
@@ -387,9 +388,9 @@ Use `--dry-run` to inspect the selected endpoint without authentication/submissi
      `1.31`+ it moves the manifest to preview, which Store certification rejects. If an
      older numbered project fails with `REMOTE_MCP_CONNECTION_VAULT_REQUIRES_DEV_PREVIEW`,
      offer both remedies (update `manifestVersion`/`$schema` to `1.31`+, or
-     `--dev-preview`) and let the user choose. For Cowork,
-     also capture the server's `tools/list` result under `appPackage/` and supply
-     `--tool-description <file>`.
+     `--dev-preview`) and let the user choose. Supply `--tool-description <file>` only when
+     the target experience reads packaged definitions. Cowork discovers connector tools
+     dynamically and ignores the file, so it can't restrict tools there.
    - **REST (`apiDefinition`):** use the explicit `--kind openapi` preview path above
      with `--auth-reference-id "<connectorId>"`; it still requires `--dev-preview`.
 
