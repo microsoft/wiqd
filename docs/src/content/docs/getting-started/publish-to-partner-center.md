@@ -177,6 +177,33 @@ and guide me to review and submit the updated Draft in Partner Center.
 
 ## Path 2: Publish interactively with the CLI
 
+:::caution[Before init: confirm this project's publisher binding]
+Start in the **plugin project root that will own the publisher binding**. If it
+is not already set up, run this in an interactive terminal:
+
+```bash
+wiqd auth login --interactive --tenant <seller-tenant-guid>
+```
+
+Complete **Marketplace publisher setup for the intended seller**. Generic
+Microsoft 365 sign-in alone, or skipping Marketplace setup, is insufficient.
+Then verify the file exists in that same root without printing its contents:
+
+```powershell
+Test-Path -LiteralPath .\partner-center.json -PathType Leaf
+```
+
+Continue only when this returns `True`. `wiqd publish pc init` **extends an
+existing publisher binding with publishing fields**; it does not create the
+binding. Run it from this root, or pass the same project with
+`wiqd publish pc init --path "<project>"`.
+
+If the file is absent or `init` reports `PC_AUTH_SETUP_REQUIRED`, return to
+interactive Marketplace publisher setup in this root instead of repeating
+`init`. Do not copy a binding from another project or substitute
+`.validate/listing.json` for `partner-center.json`.
+:::
+
 **Already supplied a validation listing?** After sign-in, use
 `wiqd publish pc init --path "<project>" --validation-folder "<listing-directory>" --json`.
 The source directory contains `listing.json` (schema 1.0 or 1.1) and its local
@@ -191,18 +218,15 @@ Import copies only needed media and leaves the source unchanged. It does not
 authenticate, build/validate a package, accept terms, upload or submit.
 Use `--product-id` separately if adopting an existing offer.
 
-Run these from your plugin project folder:
+After completing the checkpoint above, run these from that same plugin project root:
 
 ```bash
-# 1. Sign in (creates partner-center.json the first time)
-wiqd auth login --interactive --tenant <seller-tenant-guid>
-
-# 2. Add the missing sections to partner-center.json, then replace every placeholder
+# 1. Extend the existing publisher binding, then replace every placeholder
 wiqd publish pc init
 #    or link an offer that already exists
 wiqd publish pc init --product-id product/<GUID>
 
-# 3. Validate saved source, build once, then validate the exact upload ZIP
+# 2. Validate saved source, build once, then validate the exact upload ZIP
 wiqd plugin validate --mode source --path . --env local
 wiqd plugin package --path . --env local --output ./release.zip
 wiqd plugin validate --mode package --package-file ./release.zip --json
@@ -210,13 +234,13 @@ wiqd plugin validate --mode package --package-file ./release.zip --json
 # Continue only when package validation reports PASSED.
 wiqd publish pc preflight --package ./release.zip --release-notes "First release." --json
 
-# 4. Create the offer, fill in the Draft, and upload the package, logo, and screenshots
+# 3. Create the offer, fill in the Draft, and upload the package, logo, and screenshots
 wiqd publish pc prepare --package ./release.zip --release-notes "First release." --yes --json
 
-# 5. Send it to certification (you'll type "submit")
+# 4. Send it to certification (you'll type "submit")
 wiqd publish pc submit --product-id product/<GUID> --yes --interactive --json
 
-# 6. Follow progress
+# 5. Follow progress
 wiqd publish pc status --job-id <job-id> --watch
 ```
 

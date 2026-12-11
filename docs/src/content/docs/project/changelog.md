@@ -2,6 +2,22 @@
 title: Changelog
 ---
 
+## 1.4.0 — 2026-12-10
+
+> **General availability.** This is a stable release of wiqd.
+
+### Fixes
+
+- qualify the dynamic MCP discovery advisory
+- stop implying a tool-description file restricts Cowork tools
+- support skills-only ZIP provisioning
+- clarify editing-guard activation status after agent create
+- check editing-guard status in session and specify the guidance
+- pin editing-guard parity and denial handling in the spec
+- handle one-time denials and prompt mode in guard guidance
+- inspect the editing guard in prompt mode when tools exist
+- offer guard reloads and align prompt-mode docs
+
 ## 1.3.0 — 2026-12-08
 
 > **General availability.** This is a stable release of wiqd.

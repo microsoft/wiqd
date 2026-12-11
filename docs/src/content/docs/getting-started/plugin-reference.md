@@ -32,12 +32,11 @@ structural files and the root app manifest.
 **A key divergence from hand-authoring:** `wiqd plugin create` uses the numbered, GA Teams
 `manifestVersion` and `$schema` from the bundled toolchain (currently 1.31) rather than
 hand-editing `1.28` or `devPreview`. That version choice has a real behavioral consequence for
-connectors: from **1.29**, `agentConnectors[]` entries are **URL-only** and `mcpToolDescription`
+connectors: from **1.29**, `agentConnectors[]` entries can be **URL-only** and `mcpToolDescription`
 becomes optional; at **1.28**, `mcpToolDescription` is required, and if its referenced file isn't
-included in the upload ZIP the upload fails with an HTTP 400. Authoring against a 1.29+ schema
-sidesteps that *schema* failure — but not the platform one: Cowork requires `mcpToolDescription`
-regardless of what 1.29 permits, so a URL-only connector still fails to verify in the product.
-Supply one.
+included in the upload ZIP the upload fails with an HTTP 400. A URL-only connector relies on dynamic
+tool discovery, which also depends on the experience you target — see
+[Remote MCP servers](#remote-mcp-servers).
 
 The numbered default remains. `wiqd plugin add connector --dev-preview` is the explicit exception:
 it updates both `manifestVersion` and `$schema` to the canonical devPreview values. It is required
@@ -202,14 +201,19 @@ An agent connector that fronts a remote MCP server must satisfy:
 **wiqd's divergence:** `wiqd plugin add connector` writes a **URL-only** entry unless you pass
 `--tool-description`, because the 1.29 schema marks `mcpToolDescription` optional.
 
-> **Copilot Cowork treats `mcpToolDescription` as required anyway.** Its published connector
-> validation rules list a missing one as an **Error**. Source validation does not check this
-> connector content, and even a package validation pass does not prove runtime connectivity.
-> A provisioned connector can still show
-> **"Could not verify connection"** in the Cowork UI with nothing in the authoring loop
-> having warned you. If you are targeting Cowork, capture the server's `tools/list` output
-> to a file under `appPackage/` and pass `--tool-description <file>`. `add connector` warns
-> when you leave it out.
+> **A URL-only connector relies on dynamic tool discovery.** The host retrieves tool definitions
+> from your server's `tools/list` at runtime instead of reading a packaged file. App manifest 1.29
+> and later, including `devPreview`, allow this, and
+> [Copilot Cowork discovers connector tools dynamically](https://learn.microsoft.com/copilot/cowork/cowork-plugin-development#describe-your-connectors-tools-mcptooldescription)
+> without using a tool-description file, even when one is present. Dynamic discovery also needs a
+> [target experience that supports it](https://learn.microsoft.com/plugins/configure-plugin-mcp-servers#use-dynamic-tool-discovery);
+> Cowork is the experience whose current documentation confirms this for plugin connectors, so
+> check the documentation of any other experience you target. If it requires packaged tool
+> definitions, save the server's `tools/list` output to a file under `appPackage/` and pass
+> `--tool-description <file>`. The file doesn't restrict which tools Cowork exposes; limit tools
+> on the MCP server itself. `add connector` prints this advisory when you
+> leave the option out. Source and package validation don't exercise runtime tool discovery, so
+> test the connector in each experience you target.
 
 The path is relative to `appPackage/`; a leading `./` is also accepted.
 Include the referenced file in the ZIP to avoid a *"not found in the app package"* error.
@@ -283,7 +287,7 @@ A remote MCP connector can declare these authentication types (API plugins have 
 - **`DynamicClientRegistration`** — the connector registers its own OAuth client at runtime
   instead of using a pre-configured client ID. **This enum value is not how you enable DCR**, and
   against Entra it does not work at all. Cowork's own guidance is to *omit* the `authorization`
-  node (while still supplying `mcpToolDescription`), which is what `--auth-type dcr` emits. And
+  node, which is what `--auth-type dcr` emits. And
   Entra publishes no RFC 7591 `registration_endpoint`, so DCR is unusable against **any**
   Entra-protected MCP server — including every first-party Microsoft one. If your server's
   authorization server is `login.microsoftonline.com`, skip DCR and register a client by hand.

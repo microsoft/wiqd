@@ -286,8 +286,9 @@ wiqd plugin add connector --kind remote-mcp `
 Omitting `--auth-type` with a reference selects `ConnectionVault`, which needs
 manifest `1.31` or later (the default for new projects) or `devPreview`. On an
 older numbered project, update `manifestVersion` and `$schema`, or add
-`--dev-preview`. Cowork requires the tool-description
-file. An MCP connector remains `remote-mcp` even though creation generates
+`--dev-preview`. The tool-description file is optional on these manifest versions
+and Cowork ignores it; this example includes it for experiences that read packaged
+tool definitions. An MCP connector remains `remote-mcp` even though creation generates
 Swagger internally; the returned ID alone does not identify its kind.
 
 ### If creation fails

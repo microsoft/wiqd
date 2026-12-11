@@ -368,6 +368,26 @@ names (case-insensitively, including Windows trailing-dot/space aliases).
 This preservation does not make an M365 API action
 executable by another host.
 
+Declarative-agent `agent_skills` registrations also carry their `SKILL.md` and
+companion files through export and re-import, without adding root `agentSkills`
+registrations. In a WIQD project, these folders are relative to `appPackage`,
+even when the DA JSON lives in a nested directory. When import must move a carried
+skill, it preserves the skill folder's basename and its matching frontmatter name.
+If a carried DA skill would share a destination directory with
+converted root content, import automatically chooses an unused DA folder and
+updates the agent's registration. Both skills keep their contents and internal
+relative paths; use `wiqd plugin show` to inspect the resulting folders.
+An intentionally shared source directory registered by both root and DA stays
+shared through a root-directory reference in the export. Import verifies the
+complete shared contents before preserving that relationship, so flag-off
+packaging coverage is unchanged. An overlapping `file()` dependency with identical
+bytes is deduplicated only for this established shared directory; differing bytes
+fail explicitly without splitting the skill. Independent directories are never merged
+merely because their files match. Collisions with other carried dependencies
+also relocate the skill while preserving those dependencies' references.
+Missing files, escaping or linked skill content, and filenames that cannot be
+copied without reinterpretation fail explicitly rather than silently losing data.
+
 The imported project is ready for the full lifecycle. The TeamsFx importer creates its deployment
 environment (currently `dev`), and wiqd binds the package manifest to that environment's
 `TEAMS_APP_ID`. For a default import with no app ID, continue with `wiqd plugin validate --mode source --env dev`, then run
