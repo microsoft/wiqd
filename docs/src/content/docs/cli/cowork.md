@@ -87,6 +87,18 @@ Credentials and logout/cache effects remain Cowork-owned.
 Installation alone does not authenticate. Global `wiqd auth login`, logout
 and status do not manage Cowork or publish a Cowork provider row.
 
+During interactive Copilot validation, confirmed Cowork signed-out or
+authentication-required results offer **Sign in to Cowork and continue** or
+**Skip live Cowork checks**. Only your approval runs
+`wiqd exec cowork -- auth login` once, and you complete native sign-in.
+If the chat cannot present that flow, run the command in your terminal and reply
+**Continue**. Copilot rechecks Cowork `auth status`, `auth whoami` and Core
+`wiqd auth status --json`, showing account details before resuming approved work.
+Tenant and original-run checks still apply; login alone does not authorize a
+connector or target call. Refusal, failure or cancellation does not trigger
+automatic retries. This chat recovery does not change direct CLI or CI behavior,
+and unknown identity or permission failures alone do not justify login.
+
 **Cowork can perform actions**, including sending email and creating events,
 and can automatically approve tools and answer follow-up questions.
 WIQD preserves those upstream defaults; this is not a read-only interface.

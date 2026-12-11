@@ -164,8 +164,6 @@ per-command tables below.
 | Command | Extension | Description |
 | --- | --- | --- |
 | [`wiqd auth`](#wiqd-auth) | wiqd (core) | Manage authentication for wiqd and its extensions |
-| [`wiqd auth compare-cowork`](#wiqd-auth-compare-cowork) | wiqd Core | Check if the signed-in Core and Cowork sessions use the same account and tenant without disclosing either identity. |
-| [`wiqd auth compare-workiq`](#wiqd-auth-compare-workiq) | wiqd Core | Check whether Core and Work IQ will use the same account and effective tenant for live agent validation. |
 | [`wiqd auth login`](#wiqd-auth-login) | wiqd (core) | Sign in to all active auth providers (requires a terminal) |
 | [`wiqd auth logout`](#wiqd-auth-logout) | wiqd (core) | Sign out of wiqd services |
 | [`wiqd auth status`](#wiqd-auth-status) | wiqd (core) | Show authentication status |
@@ -663,42 +661,8 @@ wiqd auth <command>
 
 ```bash
 wiqd auth
-wiqd auth compare-cowork
+wiqd auth login
 wiqd auth --help
-```
-
-### wiqd auth compare-cowork
-
-Check if the signed-in Core and Cowork sessions use the same account and tenant without disclosing either identity.
-
-**Extension:** wiqd Core
-
-```bash
-wiqd auth compare-cowork
-```
-
-**Examples**
-
-```bash
-wiqd auth compare-cowork
-wiqd auth compare-cowork --json
-```
-
-### wiqd auth compare-workiq
-
-Check whether Core and Work IQ will use the same account and effective tenant for live agent validation.
-
-**Extension:** wiqd Core
-
-```bash
-wiqd auth compare-workiq
-```
-
-**Examples**
-
-```bash
-wiqd auth compare-workiq
-wiqd auth compare-workiq --json
 ```
 
 ### wiqd auth login

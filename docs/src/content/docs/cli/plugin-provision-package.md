@@ -1,6 +1,6 @@
 ---
 title: Provision a package for development
-description: Personally sideload a final DA ZIP, or prepare an MCP connector as a DA execution host.
+description: Personally sideload a final DA or skills-only ZIP, or prepare an MCP connector as a DA execution host.
 ---
 
 `wiqd plugin provision package` is the ZIP-only development path and works directly with a final ZIP. It does not
@@ -20,6 +20,23 @@ network calls and leaves the input untouched. It retains `source.zip`, the
 actual `deployment.zip`, and `preparation.json` containing their hashes and
 declared identities. JSON returns these paths and `preparationSha256`.
 `phase: prepared` does **not** mean the target is installed or available.
+
+For a **skills-only plugin**, use the same command with your final ZIP. Its root
+manifest must declare a nonempty `agentSkills` array with unique package-local
+`folder` paths, each containing a nonempty `SKILL.md`, and no `copilotAgents`
+or `agentConnectors`. WIQD keeps the complete ZIP bytes and app identity unchanged;
+it does not create a declarative agent or rebuild a source project.
+Do not pass `--packaged-da`, `--original-connector` or `--connector-auth-type`.
+JSON identifies this as `packageKind: skills-only`.
+
+After you authorize personal installation, run the command without `--dry-run`
+using the same package and output directory. Successful installation returns
+the service's `titleId`, `m365AppId` and a plugin setup link (`coworkSetupLink`),
+not an `agentId` or DA `deepLink`. `receiptSource` distinguishes a new accepted
+upload from status-only recovery or saved receipt reuse. Availability is
+`not-checked`: a receipt does not prove that Copilot can find or invoke the skills.
+Dry runs have no receipt or installation link. Tenant policy or service rejection
+remains an explicit error; WIQD never retries an uncertain upload automatically.
 
 For a single-DA package, deployment bytes and app identity are unchanged;
 sideloading may update an existing personal installation of that app.

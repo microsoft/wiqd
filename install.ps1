@@ -143,7 +143,7 @@ $script:FailedPluginHosts = @()
 
 
 # Stamped by sync-version.ps1 — do not edit manually.
-$script:WiqdVersion = "1.3.0"
+$script:WiqdVersion = "1.4.0"
 
 # These terms describe only the installer's stamped release, not arbitrary candidates.
 $script:WiqdEulaId = 'wiqd'

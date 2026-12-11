@@ -153,6 +153,21 @@ reports incomplete cleanup, account/token removal may already have occurred but
 the saved selection may remain. Fix write access to `~/.wiqd/account/` and retry
 logout; do not treat that failure as a completed sign-out.
 
+If backend cleanup failed but local cache reset succeeded, a new CLI process no
+longer knows which broker account to remove. Retrying logout in that process can
+confirm only local sign-out, not finish the earlier backend removal. For a native
+broker association, use your operating system's account-management settings to
+remove the affected account; this can affect other applications, so confirm the
+account and impact first. On Windows, check **Settings > Accounts > Email &
+accounts** (accounts used by other apps); managed work/school associations may
+require your administrator through **Access work or school**. Do not disconnect
+an unrelated account. Issued tokens are not revoked by local logout.
+
+Legacy home-account, tenant and backend files remain behind the authoritative
+empty selection. Current WIQD readers ignore those stale fields; downgrade and
+legacy-only readers have not been qualified to honor sign-out. Do not use an
+older build as a logout-recovery workaround.
+
 Login still visits all active providers. Marketplace also receives the selector
 when active, and may reject it if it conflicts with the project's saved seller
 binding. Other providers do not automatically change tenants. Core success does
@@ -253,12 +268,11 @@ their documented behavior in [CI/CD Authentication](/getting-started/ci-cd-authe
 
 ### Check tenant consistency
 
-For personal Cowork connector installation, run `wiqd auth compare-cowork`
-(or add `--json`). It checks the current Core developer session against the active
-Cowork profile and reports **match**, **mismatch**, or **unknown**, with a reason.
-It never uploads, opens a login prompt or prints either identity. Missing or
-unsupported identity metadata is **unknown**, not a tenant mismatch. Check
-`data.result`, not just the exit code. This does not change `wiqd auth status`
+Before personal Cowork connector installation, validation compares the current
+Core developer session with the active Cowork profile and reports **match**,
+**mismatch**, or **unknown**, with a reason. This check never uploads, opens a
+login prompt or prints either identity. Missing or unsupported identity
+metadata is **unknown**, not a tenant mismatch. This does not change `wiqd auth status`
 or make its per-report labels comparable to an external tenant ID.
 
 Being signed in does not mean that every tool uses the same Microsoft 365

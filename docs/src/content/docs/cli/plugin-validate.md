@@ -65,19 +65,55 @@ ZIP, builds automatically or falls back from a bad explicit path. `--env` does n
 checks. Source rejects ZIP/listing/AI inputs; package rejects listing/AI options.
 
 For explicitly authorized read-only functional testing, add `--agent-id <deployed-id>`
-in Marketplace mode. Live checks require the provider account and effective tenant to match
-the Microsoft 365 (wiqd core) identity. Run `wiqd auth compare-workiq --json`.
-`match` means the verified user and effective tenant agree; it does not prove
-target access or grant testing consent. `mismatch` means they differ; `unknown`
-means WIQD could not verify them. Both stop Work IQ live checks. On a confirmed
-mismatch, align the two sessions to the intended work account and organization,
+in Marketplace mode. For a packaged declarative agent, validation automatically
+compares the signed-in Core email with `defaultAccount` from `wiqd exec workiq -- config show`
+without sending a chat message. `match` means the emails agree, not that the
+Work IQ tenant or target access was verified. The approved test can proceed;
+each request selects the matched account. `mismatch` means the emails differ;
+`unknown` means one address could not be determined. Both stop live DA testing.
+For the conversational account check, Copilot uses existing commands:
+`wiqd auth status --json` for the signed-in Core account and
+`wiqd exec workiq -- config show` for Work IQ's configured account.
+For Cowork, it uses `wiqd auth status --json` and
+`wiqd exec cowork -- auth whoami` (or supported `auth status` for sign-in state).
+It does not require a new identity command. Matching Cowork emails alone do not
+verify the tenant; the validator's existing tenant and original-run guards still
+apply. An opaque Core tenant label cannot be compared with a Cowork tenant GUID.
+In your interactive Copilot CLI session, Copilot shows the observed Core and
+Work IQ/Cowork account emails, their command/field sources, and the comparison
+result and concrete reason before asking you to continue, skip or sign in.
+It also shows updated details after an authorized recheck and reports matches,
+not only mismatches. A missing or ambiguous account is shown as unavailable
+with its diagnostic. Supplied observations are labeled as supplied, not fresh
+checks. Tenant verification is separate. These own-account details stay in the
+local conversation; shared reports and exported evidence do not include the
+addresses, raw configuration, tokens or identity bindings.
+If Cowork is confirmed signed out or explicitly requires authentication, Copilot
+asks **Sign in to Cowork and continue** or **Skip live Cowork checks** before
+moving to another question. Only approval runs `wiqd exec cowork -- auth login`
+once; you complete native sign-in. If chat cannot present it, run the command in
+your terminal and reply **Continue**. Copilot rechecks Cowork sign-in, both accounts
+and the required tenant/original-run guards before resuming remaining approved
+work. Failed or cancelled login stays blocked without retrying login or earlier
+target calls. Unknown identity, tenant mismatch and permission failures alone
+do not trigger login. This is interactive-chat recovery, not automatic CLI/CI
+authentication or connector-specific Connect/Allow consent.
+On a confirmed mismatch, align the two sessions to the intended work account,
 then choose **Continue** in Copilot to recheck, or **Skip live DA checks**.
-The comparison does not reveal which identifier differs. The released
-Work IQ 1.0.0 and 1.0.1 lack the bound identity operation; a compatible build
-can be selected through `WORKIQ_PATH`. An upgrade to 1.0.1 alone does not unblock
-live testing. The general `wiqd auth status` row may still report an unknown
-Work IQ tenant: the bound comparison does not expose a tenant ID. A successful
-sign-in, personal installation or previous reply does not establish a match.
+If Work IQ explicitly requires sign-in or has no configured default account,
+Copilot offers **Sign in to Work IQ and continue** or **Skip live DA checks**.
+Only if you approve does it run `wiqd exec workiq -- auth login`; you complete
+the native sign-in flow. If that flow cannot open from chat, run the command in
+your terminal and reply **Continue**. Copilot rechecks the account comparison
+once and resumes remaining approved DA work only on a fresh match. It does not
+repeat earlier target calls or switch Core/Copilot accounts. Missing settings
+alone do not prove you are signed out; other unknown, malformed, unsupported or
+permission-denied results retain their diagnostics rather than triggering login.
+Failed or cancelled login stays blocked without automatic retries. This recovery
+is specific to interactive Copilot chat, not direct CLI or CI execution.
+Matching emails never grant consent for deployment or testing. Cowork and legacy
+Work IQ connector checks still require verified account and tenant identity;
+an email match does not unblock those checks.
 For a verified provider, validation plans from the captured package/listing, saves the plan,
 collects up to 12 scenarios, then independently assesses the full answers.
 The ID asserts the target-to-package mapping; it is not proof of deployment or a tool sandbox.
@@ -92,16 +128,6 @@ executable without installation or target calls. On success, continue the
 separate identity and target-access checks, not a reinstall. On failure, retain
 the actual diagnostic and resolve that prerequisite with scoped approval.
 Version success alone does not prove authentication or functional coverage.
-
-For an email hint only, tell Copilot **“Compare the email Work IQ reports with my WIQD Core email.”**
-Copilot reads the signed-in Core email from `wiqd auth status --json`. If you
-haven't supplied a Work IQ reply, it asks general M365 Copilot once for your
-work email through `wiqd plugin ask --component agent`, without sending the
-expected address. It reports whether the two reported emails agree, differ, or
-could not be compared. A “who am I?” reply containing only a name and job title
-is inconclusive. This optional check never runs automatically during validation:
-even the same email can be used in different tenants, so agreement does not
-unblock live tests.
 
 Root skills do not change which components can be tested live:
 
@@ -154,8 +180,7 @@ In the trusted StoreOps CI audit, an automatic Cowork check can use the
 verified Core account from the same package-service inspection. It does not
 sign in again for the comparison or infer a match from configured usernames.
 If the package inspection fails or its identity expires, the connector stays
-blocked. A standalone `wiqd auth compare-cowork` in credential-backed CI has
-no such in-process observation.
+blocked. A check outside that package audit cannot reuse its in-process observation.
 
 In **Copilot CLI**, a confirmed mismatch pauses the Cowork check. Switch the mismatched
 session back to the intended Microsoft 365 work account and organization, then choose or reply
@@ -261,10 +286,9 @@ also authorizes WIQD to upload and personally install the **original ZIP**
 in your current Microsoft 365 tenant. The live choice also tells you WIQD will
 enable this plugin for future chats in the M365 Copilot app in your profile and account. This
 changes only the selected plugin and leaves it enabled after validation.
-Before installation, `wiqd auth compare-cowork --json` checks the current
-Core and Cowork sessions without signing in or uploading anything. Only
-`data.result: "match"` permits the installation step. `mismatch` means the
-identities differ; `unknown` means they couldn't be verified. Neither calls
+Before installation, validation checks the current Core and Cowork sessions
+without signing in or uploading anything. Only `match` permits the installation
+step. `mismatch` means the identities differ; `unknown` means they couldn't be verified. Neither calls
 for an automatic account switch. The upload checks the expected identity again.
 WIQD verifies the connector appears in the acquired-plugin catalog before testing it. It does not
 publish, share, or install on an ambiguous catalog result. A previous receipt
@@ -309,8 +333,8 @@ If it shows **Valid**, don't sign in again just because validation paused.
 If it shows **EXPIRED**, run `wiqd exec cowork auth status`; if sign-in is
 required, run `wiqd exec cowork auth login` with the original work account.
 For a WIQD account or organization mismatch, check `wiqd auth status`.
-Once `wiqd auth compare-cowork --json` reports `match`, resume the original
-validation for a read-only check against its saved receipt. Don't reinstall
+Resume the original validation after restoring the intended account and tenant.
+It rechecks the identity and saved receipt without writing. Don't reinstall
 the plugin or reconnect the provider to fix a CLI identity check.
 
 After one enable request, WIQD checks the
@@ -635,6 +659,8 @@ On Copilot CLI 1.0.117, extension loading is experimental. From the project dire
 Ask to validate the source, ZIP, or Marketplace ZIP and confirmed listing **inside the current project directory**. The first tool runs ordinary validation and retains its exact result. For supported text findings the second shows the findings, destinations and proposed values in the **current Copilot CLI terminal**. Use ↑/↓ and Enter to choose **Fix and revalidate** or **Not now** (the default); Esc cancels. Enter missing values in the terminal before writing. There is no separate Windows window. Repair requires a CLI that supplies trusted interactive `ask_user` responses (verified with 1.0.119); an unsupported host cannot grant repair. An applied edit returns a `plugin.repair` JSON receipt before a separate same-mode `plugin.validate` result. When fresh Marketplace evidence is needed, never reuse the old evidence. Missing desktop integration or unsupported targets are blockers, not permission to fall back to `Edit`.
 
 For a normal interactive check, you do not need to ask “fix it” after the findings. Copilot should offer **Fix and revalidate** or **Not now** in the same turn. Ask for a report only to skip the choice. A passing check or a provider failure with no repairable findings does not prompt.
+
+If you request a new validation while an earlier repair offer is still pending, choose **Start new validation** to discard that round and check the displayed target from scratch, even if it is the same project. **Keep current round** (default) retains the original result. Answering a repair question or correcting a proposal does not start a new round. Starting a validation never approves edits.
 
 If Copilot proposes an invalid field selection or ZIP export path before the approval menu, it can correct the proposal using the same validation result. It does not need to upload the ZIP again. Only supported targets are offered; declining is final for that round.
 
