@@ -48,7 +48,8 @@
 param(
     # Retired inputs remain parseable only to provide migration diagnostics.
     [string]$Source,
-    [string]$Version = "latest",
+    # Keep default installs on the compatible release while newer packages clear quarantine.
+    [string]$Version = "1.3.0",
     [ValidateSet("latest", "preview", "dev", "alpha")]
     [string]$Channel,
     [string]$Repo,
