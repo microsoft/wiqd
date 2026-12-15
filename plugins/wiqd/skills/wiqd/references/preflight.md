@@ -143,9 +143,12 @@ an alias, function, inaccessible launcher or other resolution error.
 Replace both placeholders with their absolute paths as individual arguments;
 do not interpolate paths into executable shell code. The checker emits one JSON result: `compatible` exits 0 when local
 CLI equals the newest allowed version, `newer` exits 0 when local CLI is higher,
-`update-required` or `install-required` exits 3, and invalid metadata, failed
-registry discovery, invalid input or a failed CLI probe exits 2. Invalid
-metadata blocks execution; do not repair it by installing a CLI. The stable
+`compatibility-warning` exits 0 when local CLI works but the configured npm registry
+has no published stable version matching the declared range or cannot be reached,
+`update-required` or `install-required` exits 3, `cancelled` exits 130 when the
+check or registry lookup is cancelled, and invalid metadata, failed
+registry discovery for a missing CLI, invalid input or a failed CLI probe exits 2.
+Invalid metadata blocks execution; do not repair it by installing a CLI. The stable
 channel rejects prereleases and ignores build metadata for version precedence.
 Never compare to the plugin's own version or a source `VERSION`.
 For every subsequent ordinary CLI call, invoke the exact absolute `launcher`
@@ -175,16 +178,22 @@ with a floating tag. Do not compare ranges or versions yourself.
 For an `update-required`, `install-required` or approved broken-CLI repair,
 read `install-update.md`, show the exact target-specific command and resolved
 version from its conversational bootstrap, and ask for explicit approval using
-`ask_user` before executing it. Explain that this installs, updates or repairs
+`ask_user` before executing it. For `update-required` (a working older CLI where
+a matching version exists in the configured npm registry), offer a single choice
+between updating to the resolved version and continuing with the currently
+installed CLI. Explain that this installs, updates or repairs
 only the CLI prerequisite while preserving the marketplace plugin and VS Code
 extension; repair also uninstalls the listed CLI packages.
 Do not uninstall, install, or repair before approval, unless an existing explicit request
 authorizes that exact operation and scope. A request to query or build an agent is not
 installation consent. A human-attended conversation with a non-TTY command subprocess
 can obtain approval; lack of a terminal alone is not lack of a human.
-In an unattended context, do not install; show the command and
-report the prerequisite blocker. If approval is declined or cancelled, do not mutate the
-environment or repeat the prompt; use step 6.
+In an unattended context, do not install; for `install-required` or broken-CLI
+repair, show the command and report the prerequisite blocker, and for
+`update-required`, warn and continue with the installed CLI. If approval is
+declined or cancelled, do not mutate the environment or repeat the prompt: use
+step 6 for `install-required` or broken-CLI repair, or warn and continue with
+the installed CLI for `update-required`.
 
 ## Procedure
 
@@ -198,17 +207,38 @@ environment or repeat the prompt; use step 6.
 2. **Success** requires `compatible` and exit 0. A `newer` result also permits
    the workflow to continue, including for a prerelease with greater SemVer
    precedence: warn that the local CLI exceeds the selected target, without
-   claiming it is supported, and do not downgrade it. For `update-required` or
-   `install-required`, report the observed version (if any) and exact selected
-   target, then ask for explicit approval before installation or update. Declining
-   or unattended execution blocks ordinary CLI commands without mutation.
-   For an approved `update-required`, execute the
-   [conversational bootstrap](install-update.md#conversational-bootstrap)
+   claiming it is supported, and do not downgrade it.
+   A `compatibility-warning` result (exit 0) means the local CLI works, but the
+   configured npm registry either has no published stable version matching the
+   plugin's expected version range (`no-matching-version`) or could not be
+   reached (`registry-unavailable`). Tell the user in plain language—format
+   `~X.Y.0` as `X.Y.x` and avoid internal jargon like "declared release line" or
+   "installed launcher". For `no-matching-version`, say: "Warning: This plugin
+   expects `wiqd` `<X.Y.x>`, but you're running `<version>` and no `<X.Y.x>`
+   update is available yet. Continuing with your current CLI (some commands or
+   options may differ)." For `registry-unavailable`, say: "Warning: Couldn't
+   check npm for `wiqd` CLI updates. Continuing with your installed `wiqd`
+   (`<version>`)." Do not prompt to update, and continue the workflow using the
+   verified absolute `launcher`.
+   For `update-required` (a working local CLI older than the resolved published
+   target in the configured npm registry), report the observed version and exact
+   selected target, then prompt once via `ask_user` to either update to that
+   version or continue with the installed CLI. If the user chooses to continue,
+   declines, or the session is unattended, warn that the local CLI is older than
+   the recommended version and continue the workflow using the verified absolute
+   `launcher` without mutating the environment. For an approved `update-required`,
+   execute the [conversational bootstrap](install-update.md#conversational-bootstrap)
    at the exact selected version, then continue with step 5.
-   Registry failures, malformed/ambiguous version output, invalid metadata and
-   other probe failures are blockers, not compatibility. After an authorized
-   change, repeat the check against the actual command resolution. A successful
-   version result does not waive auth, EULA or other command preflights.
+   For `install-required` (CLI not installed), report the exact selected target
+   and ask for explicit approval before installation; declining or unattended
+   execution blocks ordinary CLI commands without mutation (step 6).
+   Cancellation (`cancelled`, exit 130), invalid metadata (`invalid-metadata`),
+   malformed/ambiguous version output, other probe failures (`probe-failed`),
+   and registry failures when the CLI is missing (`registry-failed`) are
+   blockers, not compatibility. After an
+   authorized change, repeat the check against the actual command resolution. A
+   successful version result or compatibility warning does not waive auth, EULA
+   or other command preflights.
 
    For an existing local project, do not recreate or copy a replacement project
    as a preflight step. Continue with the requested project-scoped `wiqd plugin`
